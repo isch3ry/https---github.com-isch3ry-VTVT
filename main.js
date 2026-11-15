@@ -3,6 +3,16 @@ import gadgets from './gadgets.json';
 const catalog = document.querySelector('#catalog');
 const search = document.querySelector('#search');
 const category = document.querySelector('#category');
+const brand = document.querySelector('#brand');
+const maxPrice = document.querySelector('#max-price');
+const sortPrice = document.querySelector('#sort-price');
+
+const brands = [...new Set(gadgets.map((gadget) => gadget.brand))];
+brands.sort((first, second) => first.localeCompare(second, 'ru'));
+
+for (const name of brands) {
+  brand.add(new Option(name, name));
+}
 const resultCount = document.querySelector('#result-count');
 const comparisonStatus = document.querySelector('#comparison-status');
 const selectedDevices = document.querySelector('#selected-devices');
@@ -45,6 +55,9 @@ function formatScreen(gadget) {
 
 function formatStorage(gadget) {
   return `${gadget.storage} ГБ`;
+}
+function formatPrice(gadget) {
+  return `${gadget.price.toLocaleString('ru-RU')} ₸`;
 }
 
 function toggleComparison(gadget) {
@@ -109,23 +122,38 @@ function createCard(gadget) {
   favoriteButton.append(favoriteIcon);
   favoriteButton.addEventListener('click', () => toggleFavorite(gadget));
 
-  card.append(type, title, specs, button, favoriteButton);
+    const price = document.createElement('p');
+  price.textContent = `Учебная цена: ${formatPrice(gadget)}`;
+
+  card.append(type, title, specs, price, button, favoriteButton);
   return card;
 }
 
 function renderCatalog() {
   const query = search.value.trim().toLowerCase();
+  const priceLimit = maxPrice.valueAsNumber;
+
   const visibleGadgets = gadgets.filter((gadget) => {
+    const matchesSearch = gadget.name.toLowerCase().includes(query);
     const matchesCategory = !category.value || gadget.category === category.value;
-        const matchesSearch = gadget.name.toLowerCase().includes(query);
+    const matchesBrand = !brand.value || gadget.brand === brand.value;
+    const matchesPrice = Number.isNaN(priceLimit) || gadget.price <= priceLimit;
     const matchesFavorites = !favoritesOnly.checked || favorites.has(gadget.name);
-    return matchesCategory && matchesSearch && matchesFavorites;
+
+    return matchesSearch && matchesCategory && matchesBrand
+      && matchesPrice && matchesFavorites;
   });
+
+  if (sortPrice.value === 'asc') {
+    visibleGadgets.sort((first, second) => first.price - second.price);
+  } else if (sortPrice.value === 'desc') {
+    visibleGadgets.sort((first, second) => second.price - first.price);
+  }
 
   catalog.replaceChildren(...visibleGadgets.map(createCard));
   resultCount.textContent = visibleGadgets.length
     ? `Найдено устройств: ${visibleGadgets.length}`
-    : 'Устройства не найдены. Попробуйте изменить поиск или категорию.';
+    : 'Устройства не найдены. Попробуйте изменить поиск или фильтры.';
 }
 
 function addHeader(row, label, scope) {
@@ -172,7 +200,7 @@ function renderComparison() {
       gadget.ram == null ? 'Нет данных' : `${gadget.ram} ГБ`],
     ['Встроенная память', formatStorage],
     ['Аккумулятор', (gadget) => gadget.battery ?? 'Нет данных'],
-    ['Учебная цена', (gadget) => `${gadget.price.toLocaleString('ru-RU')} ₸`],
+    ['Учебная цена', formatPrice],
   ];
 
   for (const [label, getValue] of characteristics) {
@@ -209,4 +237,7 @@ themeToggle.addEventListener('click', () => {
 search.addEventListener('input', renderCatalog);
 category.addEventListener('change', renderCatalog);
 favoritesOnly.addEventListener('change', renderCatalog);
+brand.addEventListener('change', renderCatalog);
+maxPrice.addEventListener('input', renderCatalog);
+sortPrice.addEventListener('change', renderCatalog);
 renderCatalog();
