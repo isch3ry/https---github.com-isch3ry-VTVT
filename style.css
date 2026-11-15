@@ -108,3 +108,27 @@ article button:hover,
 .comparison thead th {
   background: #eef3ff;
 }
+.favorites-filter {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 8px;
+  min-height: 46px;
+}
+
+.favorites-filter input {
+  width: auto;
+  margin: 0;
+  accent-color: #3157a4;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.card-actions button {
+  margin-top: 0;
+}

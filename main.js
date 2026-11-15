@@ -10,6 +10,34 @@ const comparisonTable = document.querySelector('#comparison-table');
 
 const selected = [];
 const maxDevices = 3;
+const favoritesOnly = document.querySelector('#favorites-only');
+const favoritesKey = 'gadgetcompare-favorites';
+const favorites = new Set(loadFavorites());
+
+function loadFavorites() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(favoritesKey) ?? '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+function toggleFavorite(gadget) {
+  if (favorites.has(gadget.name)) {
+    favorites.delete(gadget.name);
+  } else {
+    favorites.add(gadget.name);
+  }
+
+  localStorage.setItem(favoritesKey, JSON.stringify([...favorites]));
+  renderCatalog();
+
+  const favoriteButton = catalog.querySelector(
+    `[data-favorite="${gadgets.indexOf(gadget)}"]`
+  );
+  (favoriteButton ?? favoritesOnly).focus();
+}
 
 function formatScreen(gadget) {
   return `${gadget.screen.toLocaleString('ru-RU')}″`;
@@ -65,7 +93,23 @@ function createCard(gadget) {
   button.setAttribute('aria-label', `${button.textContent}: ${gadget.name}`);
   button.addEventListener('click', () => toggleComparison(gadget));
 
-  card.append(type, title, specs, button);
+    const favoriteButton = document.createElement('button');
+  favoriteButton.type = 'button';
+  favoriteButton.dataset.favorite = gadgets.indexOf(gadget);
+  favoriteButton.textContent = favorites.has(gadget.name)
+    ? 'Убрать из избранного'
+    : 'В избранное';
+  favoriteButton.setAttribute(
+    'aria-label',
+    `${favoriteButton.textContent}: ${gadget.name}`
+  );
+  favoriteButton.addEventListener('click', () => toggleFavorite(gadget));
+
+  const actions = document.createElement('div');
+  actions.className = 'card-actions';
+  actions.append(button, favoriteButton);
+
+  card.append(type, title, specs, actions);
   return card;
 }
 
@@ -73,7 +117,9 @@ function renderCatalog() {
   const query = search.value.trim().toLowerCase();
   const visibleGadgets = gadgets.filter((gadget) => {
     const matchesCategory = !category.value || gadget.category === category.value;
-    return matchesCategory && gadget.name.toLowerCase().includes(query);
+        const matchesSearch = gadget.name.toLowerCase().includes(query);
+    const matchesFavorites = !favoritesOnly.checked || favorites.has(gadget.name);
+    return matchesCategory && matchesSearch && matchesFavorites;
   });
 
   catalog.replaceChildren(...visibleGadgets.map(createCard));
@@ -138,4 +184,5 @@ function renderComparison() {
 
 search.addEventListener('input', renderCatalog);
 category.addEventListener('change', renderCatalog);
+favoritesOnly.addEventListener('change', renderCatalog);
 renderCatalog();
