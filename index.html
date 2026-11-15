@@ -20,37 +20,47 @@
     <h1>Каталог гаджетов</h1>
     <p>Найдите смартфон или планшет по названию и характеристикам.</p>
     <div class="filters">
-      <label>Поиск<input id="search" type="search" placeholder="Например, Galaxy"></label>
-      <label>Категория<select id="category">
-        <option value="">Все устройства</option>
-        <option value="Смартфон">Смартфоны</option>
-        <option value="Планшет">Планшеты</option>
-      </select></label>
-    <label class="favorites-filter">
-  <input id="favorites-only" type="checkbox">
   <label>
-  Бренд
-  <select id="brand">
-    <option value="">Все бренды</option>
-  </select>
-</label>
+    Поиск
+    <input id="search" type="search" placeholder="Например, Galaxy">
+  </label>
 
-<label>
-  Максимальная цена, ₸
-  <input id="max-price" type="number" min="0" step="1" placeholder="Например, 350000">
-</label>
+  <label>
+    Категория
+    <select id="category">
+      <option value="">Все устройства</option>
+      <option value="Смартфон">Смартфоны</option>
+      <option value="Планшет">Планшеты</option>
+    </select>
+  </label>
 
-<label>
-  Сортировка
-  <select id="sort-price">
-    <option value="">По умолчанию</option>
-    <option value="asc">Сначала дешевле</option>
-    <option value="desc">Сначала дороже</option>
-  </select>
-</label>
-  Только избранное
-</label>
-    </div>
+  <label>
+    Бренд
+    <select id="brand">
+      <option value="">Все бренды</option>
+    </select>
+  </label>
+
+  <label>
+    Максимальная цена, ₸
+    <input id="max-price" type="number" min="0" step="1"
+           placeholder="Например, 350000">
+  </label>
+
+  <label>
+    Сортировка
+    <select id="sort-price">
+      <option value="">По умолчанию</option>
+      <option value="asc">Сначала дешевле</option>
+      <option value="desc">Сначала дороже</option>
+    </select>
+  </label>
+
+  <label class="favorites-filter">
+    <input id="favorites-only" type="checkbox">
+    Только избранное
+  </label>
+</div>
     <p id="result-count" role="status"></p>
     <section id="catalog" aria-label="Устройства"></section>
     <section class="comparison" aria-labelledby="comparison-title">
