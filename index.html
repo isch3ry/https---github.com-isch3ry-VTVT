@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GadgetCompare — каталог гаджетов</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <header class="top"><div class="wrap"><a href="./">GadgetCompare</a></div></header>
+  <main class="wrap">
+    <h1>Каталог гаджетов</h1>
+    <p>Найдите смартфон или планшет по названию и характеристикам.</p>
+    <div class="filters">
+      <label>Поиск<input id="search" type="search" placeholder="Например, Galaxy"></label>
+      <label>Категория<select id="category">
+        <option value="">Все устройства</option>
+        <option value="Смартфон">Смартфоны</option>
+        <option value="Планшет">Планшеты</option>
+      </select></label>
+    </div>
+    <p id="result-count" role="status"></p>
+    <section id="catalog" aria-label="Устройства"></section>
+  </main>
+</body>
+</html>

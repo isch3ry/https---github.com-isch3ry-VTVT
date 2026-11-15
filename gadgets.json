@@ -1,0 +1,8 @@
+[
+  { "name": "iPhone 15", "category": "Смартфон", "brand": "Apple", "storage": 128, "screen": 6.1 },
+  { "name": "Galaxy S24", "category": "Смартфон", "brand": "Samsung", "storage": 128, "screen": 6.2 },
+  { "name": "Pixel 9", "category": "Смартфон", "brand": "Google", "storage": 128, "screen": 6.3 },
+  { "name": "iPad Air 11 (M2)", "category": "Планшет", "brand": "Apple", "storage": 128, "screen": 11 },
+  { "name": "Galaxy Tab S9", "category": "Планшет", "brand": "Samsung", "storage": 128, "screen": 11 },
+  { "name": "Xiaomi Pad 6", "category": "Планшет", "brand": "Xiaomi", "storage": 128, "screen": 11 }
+]
