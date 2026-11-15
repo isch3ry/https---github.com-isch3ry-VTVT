@@ -93,23 +93,23 @@ function createCard(gadget) {
   button.setAttribute('aria-label', `${button.textContent}: ${gadget.name}`);
   button.addEventListener('click', () => toggleComparison(gadget));
 
-    const favoriteButton = document.createElement('button');
+      const isFavorite = favorites.has(gadget.name);
+  const favoriteButton = document.createElement('button');
+  const favoriteIcon = document.createElement('span');
+
   favoriteButton.type = 'button';
+  favoriteButton.className = 'favorite-button';
   favoriteButton.dataset.favorite = gadgets.indexOf(gadget);
-  favoriteButton.textContent = favorites.has(gadget.name)
-    ? 'Убрать из избранного'
-    : 'В избранное';
-  favoriteButton.setAttribute(
-    'aria-label',
-    `${favoriteButton.textContent}: ${gadget.name}`
-  );
+  favoriteButton.setAttribute('aria-label', `Избранное — ${gadget.name}`);
+  favoriteButton.setAttribute('aria-pressed', String(isFavorite));
+  favoriteButton.title = isFavorite ? 'Убрать из избранного' : 'В избранное';
+
+  favoriteIcon.setAttribute('aria-hidden', 'true');
+  favoriteIcon.textContent = isFavorite ? '♥' : '♡';
+  favoriteButton.append(favoriteIcon);
   favoriteButton.addEventListener('click', () => toggleFavorite(gadget));
 
-  const actions = document.createElement('div');
-  actions.className = 'card-actions';
-  actions.append(button, favoriteButton);
-
-  card.append(type, title, specs, actions);
+  card.append(type, title, specs, button, favoriteButton);
   return card;
 }
 
@@ -182,6 +182,25 @@ function renderComparison() {
   comparisonTable.append(table);
 }
 
+const themeToggle = document.querySelector('#theme-toggle');
+const themeKey = 'gadgetcompare-theme';
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  themeToggle.textContent = theme === 'dark' ? 'Светлая тема' : 'Тёмная тема';
+}
+
+const savedTheme = localStorage.getItem(themeKey);
+applyTheme(savedTheme === 'dark' ? 'dark' : 'light');
+
+themeToggle.addEventListener('click', () => {
+  const nextTheme = document.documentElement.dataset.theme === 'dark'
+    ? 'light'
+    : 'dark';
+
+  applyTheme(nextTheme);
+  localStorage.setItem(themeKey, nextTheme);
+});
 search.addEventListener('input', renderCatalog);
 category.addEventListener('change', renderCatalog);
 favoritesOnly.addEventListener('change', renderCatalog);
