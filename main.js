@@ -165,9 +165,14 @@ function renderComparison() {
   }
 
   const body = table.createTBody();
-  const characteristics = [
+    const characteristics = [
     ['Экран', formatScreen],
+    ['Процессор', (gadget) => gadget.processor],
+    ['Оперативная память', (gadget) =>
+      gadget.ram == null ? 'Нет данных' : `${gadget.ram} ГБ`],
     ['Встроенная память', formatStorage],
+    ['Аккумулятор', (gadget) => gadget.battery ?? 'Нет данных'],
+    ['Учебная цена', (gadget) => `${gadget.price.toLocaleString('ru-RU')} ₸`],
   ];
 
   for (const [label, getValue] of characteristics) {
