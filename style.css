@@ -42,3 +42,69 @@ article {
 
 article p { margin: 0; }
 .device-type { color: #3157a4; font-size: 0.875rem; }
+article button {
+  margin-top: 14px;
+}
+
+.comparison {
+  margin-top: 32px;
+  padding: 20px;
+  border: 1px solid #dae1ed;
+  border-radius: 12px;
+  background: white;
+}
+
+article button,
+.comparison button {
+  padding: 8px 12px;
+  border: 1px solid #3157a4;
+  border-radius: 8px;
+  background: white;
+  color: #23478d;
+  font: inherit;
+  cursor: pointer;
+}
+
+article button:hover,
+.comparison button:hover {
+  background: #eef3ff;
+}
+
+#selected-devices {
+  list-style: none;
+  padding: 0;
+}
+
+#selected-devices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.comparison table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.comparison caption {
+  padding-block: 8px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.comparison th,
+.comparison td {
+  padding: 10px 12px;
+  border: 1px solid #dae1ed;
+  text-align: left;
+}
+
+.comparison thead th {
+  background: #eef3ff;
+}
