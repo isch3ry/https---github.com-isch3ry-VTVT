@@ -322,3 +322,31 @@ button:focus-visible {
 .tools-nav { display: flex; flex-wrap: wrap; gap: 12px 20px; }
 [data-theme="dark"] .panel { background: #17243a; border-color: #40516c; }
 [data-theme="dark"] #task-list li { border-color: #40516c; }
+#review-list {
+  display: grid;
+  gap: 12px;
+}
+
+#review-list h3 {
+  margin: 0 0 6px;
+}
+
+#review-list article p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#review-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #a9b5cb;
+  border-radius: 8px;
+  background: inherit;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+#review-form button {
+  margin-top: 12px;
+}
