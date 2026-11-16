@@ -1,4 +1,24 @@
-import gadgets from './gadgets.json';
+import baseGadgets from './gadgets.json';
+
+const productsKey = 'gadgetcompare.products';
+const productForm = document.querySelector('#product-form');
+const productStatus = document.querySelector('#product-status');
+
+function readList(key) {
+  const items = JSON.parse(localStorage.getItem(key) ?? '[]');
+  if (!Array.isArray(items)) throw new Error('Некорректный формат списка');
+  return items;
+}
+
+const gadgets = [...baseGadgets];
+
+try {
+  for (const product of readList(productsKey)) {
+    gadgets.push({ price: 0, processor: 'Нет данных', ...product });
+  }
+} catch {
+  productStatus.textContent = 'Не удалось загрузить сохранённые товары.';
+}
 
 const catalog = document.querySelector('#catalog');
 const search = document.querySelector('#search');
@@ -125,7 +145,15 @@ function createCard(gadget) {
     const price = document.createElement('p');
   price.textContent = `Учебная цена: ${formatPrice(gadget)}`;
 
-  card.append(type, title, specs, price, button, favoriteButton);
+  card.append(type, title, specs, price);
+
+if (gadget.details) {
+  const details = document.createElement('p');
+  details.textContent = gadget.details;
+  card.append(details);
+}
+
+card.append(button, favoriteButton);
   return card;
 }
 
@@ -344,3 +372,54 @@ window.addEventListener('storage', (event) => {
   if (event.key === reviewKey || event.key === null) renderReviews();
 });
 refreshReviewDevices();
+productForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const fields = new FormData(productForm);
+
+  const product = {
+    name: fields.get('name').trim(),
+    brand: fields.get('brand').trim(),
+    category: fields.get('category'),
+    screen: Number(fields.get('screen')),
+    storage: Number(fields.get('storage')),
+    price: Number(fields.get('price')),
+    processor: fields.get('processor').trim() || 'Нет данных',
+    ram: fields.get('ram') ? Number(fields.get('ram')) : null,
+    battery: fields.get('battery').trim() || null,
+    details: fields.get('details').trim(),
+  };
+
+  if (!product.name || !product.brand) {
+    productStatus.textContent = 'Укажите название и бренд.';
+    return;
+  }
+
+  try {
+    const savedProducts = readList(productsKey);
+    localStorage.setItem(productsKey, JSON.stringify([...savedProducts, product]));
+  } catch {
+    productStatus.textContent = 'Не удалось сохранить товар в браузере.';
+    return;
+  }
+
+  gadgets.push(product);
+  if (!brands.includes(product.brand)) {
+    brands.push(product.brand);
+    brands.sort((first, second) => first.localeCompare(second, 'ru'));
+    brand.replaceChildren(
+      new Option('Все бренды', ''),
+      ...brands.map((name) => new Option(name, name)),
+    );
+  }
+
+  productForm.reset();
+  search.value = product.name;
+  category.value = '';
+  brand.value = '';
+  maxPrice.value = '';
+  favoritesOnly.checked = false;
+  renderCatalog();
+  refreshReviewDevices();
+
+  productStatus.textContent = 'Товар добавлен. Его карточка показана в каталоге.';
+});
