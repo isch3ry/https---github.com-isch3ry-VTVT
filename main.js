@@ -1,4 +1,31 @@
-import gadgets from './gadgets.json';
+import baseGadgets from './gadgets.json';
+
+const productForm = document.querySelector('#product-form');
+const productStatus = document.querySelector('#product-status');
+const taskForm = document.querySelector('#task-form');
+const taskStatus = document.querySelector('#task-status');
+const taskList = document.querySelector('#task-list');
+const productsKey = 'gadgetcompare.products';
+const tasksKey = 'gadgetcompare.tasks';
+const defaultTasks = [
+  { title: 'Проверить заряд наушников', completedOn: '' },
+  { title: 'Проверить свободное место на телефоне', completedOn: '' },
+];
+
+function readList(key, fallback = []) {
+  const saved = localStorage.getItem(key);
+  if (saved === null) return fallback;
+  const list = JSON.parse(saved);
+  if (!Array.isArray(list)) throw new Error('Invalid saved list');
+  return list;
+}
+
+const gadgets = [...baseGadgets];
+try {
+  gadgets.push(...readList(productsKey).map((product) => ({ price: 0, processor: 'Нет данных', ...product })));
+} catch {
+  productStatus.textContent = 'Не удалось прочитать локальные товары.';
+}
 
 const catalog = document.querySelector('#catalog');
 const search = document.querySelector('#search');
@@ -7,12 +34,14 @@ const brand = document.querySelector('#brand');
 const maxPrice = document.querySelector('#max-price');
 const sortPrice = document.querySelector('#sort-price');
 
-const brands = [...new Set(gadgets.map((gadget) => gadget.brand))];
-brands.sort((first, second) => first.localeCompare(second, 'ru'));
-
-for (const name of brands) {
-  brand.add(new Option(name, name));
+function refreshBrands() {
+  const current = brand.value;
+  const names = [...new Set(gadgets.map((gadget) => gadget.brand))];
+  names.sort((first, second) => first.localeCompare(second, 'ru'));
+  brand.replaceChildren(new Option('Все бренды', ''), ...names.map((name) => new Option(name, name)));
+  brand.value = current;
 }
+refreshBrands();
 const resultCount = document.querySelector('#result-count');
 const comparisonStatus = document.querySelector('#comparison-status');
 const selectedDevices = document.querySelector('#selected-devices');
@@ -125,7 +154,13 @@ function createCard(gadget) {
     const price = document.createElement('p');
   price.textContent = `Учебная цена: ${formatPrice(gadget)}`;
 
-  card.append(type, title, specs, price, button, favoriteButton);
+  card.append(type, title, specs, price);
+  if (gadget.details) {
+    const details = document.createElement('p');
+    details.textContent = gadget.details;
+    card.append(details);
+  }
+  card.append(button, favoriteButton);
   return card;
 }
 
@@ -234,6 +269,110 @@ themeToggle.addEventListener('click', () => {
   applyTheme(nextTheme);
   localStorage.setItem(themeKey, nextTheme);
 });
+productForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const fields = new FormData(productForm);
+  const product = {
+    name: fields.get('name').trim(),
+    brand: fields.get('brand').trim(),
+    category: fields.get('category'),
+    screen: Number(fields.get('screen')),
+    storage: Number(fields.get('storage')),
+    price: Number(fields.get('price')),
+    processor: fields.get('processor').trim() || 'Нет данных',
+    ram: fields.get('ram') ? Number(fields.get('ram')) : null,
+    battery: fields.get('battery').trim() || null,
+    details: fields.get('details').trim(),
+  };
+  if (!product.name || !product.brand) {
+    productStatus.textContent = 'Укажите название и бренд.';
+    return;
+  }
+  try {
+    localStorage.setItem(productsKey, JSON.stringify([...readList(productsKey), product]));
+  } catch {
+    productStatus.textContent = 'Не удалось сохранить товар в браузере.';
+    return;
+  }
+  gadgets.push(product);
+  refreshBrands();
+  productForm.reset();
+  brand.value = '';
+  maxPrice.value = '';
+  favoritesOnly.checked = false;
+  search.value = '';
+  category.value = '';
+  renderCatalog();
+  productStatus.textContent = 'Товар добавлен в каталог.';
+});
+
+function today() {
+  return new Date().toDateString();
+}
+
+function renderTasks() {
+  try {
+    const date = today();
+    const tasks = readList(tasksKey, defaultTasks);
+    taskList.replaceChildren(...tasks.map((task, index) => {
+      const item = document.createElement('li');
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      const remove = document.createElement('button');
+      checkbox.type = 'checkbox';
+      checkbox.checked = task.completedOn === date;
+      checkbox.addEventListener('change', () => {
+        const completedOn = checkbox.checked ? today() : '';
+        if (saveTasks(tasks.map((entry, position) => position === index
+          ? { ...entry, completedOn }
+          : entry))) task.completedOn = completedOn;
+        else checkbox.checked = task.completedOn === today();
+      });
+      remove.type = 'button';
+      remove.textContent = 'Удалить';
+      remove.setAttribute('aria-label', 'Удалить дело «' + task.title + '»');
+      remove.addEventListener('click', () => {
+        if (saveTasks(tasks.filter((_, position) => position !== index))) renderTasks();
+      });
+      label.append(checkbox, document.createTextNode(task.title));
+      item.append(label, remove);
+      return item;
+    }));
+    renderedDate = date;
+  } catch {
+    taskStatus.textContent = 'Не удалось прочитать список дел.';
+  }
+}
+
+function saveTasks(tasks) {
+  try {
+    localStorage.setItem(tasksKey, JSON.stringify(tasks));
+    taskStatus.textContent = '';
+    return true;
+  } catch {
+    taskStatus.textContent = 'Не удалось сохранить список дел.';
+    return false;
+  }
+}
+
+taskForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const title = new FormData(taskForm).get('task').trim();
+  if (!title) {
+    taskStatus.textContent = 'Введите название дела.';
+    return;
+  }
+  try {
+    if (!saveTasks([...readList(tasksKey, defaultTasks), { title, completedOn: '' }])) return;
+    taskForm.reset();
+    renderTasks();
+    taskStatus.textContent = 'Дело добавлено.';
+  } catch {
+    taskStatus.textContent = 'Не удалось прочитать список дел.';
+  }
+});
+
+let renderedDate;
 search.addEventListener('input', renderCatalog);
 category.addEventListener('change', renderCatalog);
 favoritesOnly.addEventListener('change', renderCatalog);
@@ -241,3 +380,10 @@ brand.addEventListener('change', renderCatalog);
 maxPrice.addEventListener('input', renderCatalog);
 sortPrice.addEventListener('change', renderCatalog);
 renderCatalog();
+window.addEventListener('storage', (event) => {
+  if (event.key === tasksKey || event.key === null) renderTasks();
+});
+setInterval(() => {
+  if (renderedDate !== today()) renderTasks();
+}, 10000);
+renderTasks();
