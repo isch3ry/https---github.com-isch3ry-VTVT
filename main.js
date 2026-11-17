@@ -35,11 +35,37 @@ for (const name of brands) {
 }
 const resultCount = document.querySelector('#result-count');
 const comparisonStatus = document.querySelector('#comparison-status');
-const selectedDevices = document.querySelector('#selected-devices');
-const comparisonTable = document.querySelector('#comparison-table');
-
-const selected = [];
+const compareLink = document.querySelector('#compare-link');
+const comparisonKey = 'gadgetcompare.comparison';
 const maxDevices = 3;
+let selected = [];
+
+function syncComparison() {
+  try {
+    selected = readList(comparisonKey);
+  } catch {
+    selected = [];
+    comparisonStatus.textContent = 'Не удалось загрузить список сравнения.';
+  }
+
+  compareLink.textContent = `Сравнение (${selected.length})`;
+}
+
+syncComparison();
+
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) {
+    syncComparison();
+    renderCatalog();
+  }
+});
+
+window.addEventListener('storage', (event) => {
+  if (event.key === comparisonKey || event.key === null) {
+    syncComparison();
+    renderCatalog();
+  }
+});
 const favoritesOnly = document.querySelector('#favorites-only');
 const favoritesKey = 'gadgetcompare-favorites';
 const favorites = new Set(loadFavorites());
@@ -81,29 +107,34 @@ function formatPrice(gadget) {
 }
 
 function toggleComparison(gadget) {
-  const index = selected.indexOf(gadget);
+  const key = reviewDeviceKey(gadget);
+  const isSelected = selected.some((device) => reviewDeviceKey(device) === key);
 
-  if (index !== -1) {
-    selected.splice(index, 1);
-  } else {
-    if (selected.length > 0 && selected[0].category !== gadget.category) {
-      comparisonStatus.textContent = 'Для сравнения выберите устройства одной категории.';
-      return;
-    }
-
-    if (selected.length >= maxDevices) {
-      comparisonStatus.textContent = 'Можно сравнить до трёх устройств. Уберите одно, чтобы добавить другое.';
-      return;
-    }
-
-    selected.push(gadget);
+  if (!isSelected && selected.length > 0 && selected[0].category !== gadget.category) {
+    comparisonStatus.textContent = 'Выберите устройства одной категории.';
+    return;
   }
 
+  if (!isSelected && selected.length >= maxDevices) {
+    comparisonStatus.textContent = 'Можно сравнить до трёх устройств. Сначала уберите одно.';
+    return;
+  }
+
+  const nextSelected = isSelected
+    ? selected.filter((device) => reviewDeviceKey(device) !== key)
+    : [...selected, gadget];
+
+  try {
+    localStorage.setItem(comparisonKey, JSON.stringify(nextSelected));
+  } catch {
+    comparisonStatus.textContent = 'Не удалось сохранить список сравнения.';
+    return;
+  }
+
+  syncComparison();
   comparisonStatus.textContent = `Выбрано устройств: ${selected.length} из ${maxDevices}.`;
-  renderComparison();
   renderCatalog();
 
-  // После обновления карточек возвращаем фокус на кнопку модели.
   const cardButton = catalog.querySelector(`[data-device="${gadgets.indexOf(gadget)}"]`);
   (cardButton ?? search).focus();
 }
@@ -122,7 +153,10 @@ function createCard(gadget) {
 
   button.type = 'button';
   button.dataset.device = gadgets.indexOf(gadget);
-  button.textContent = selected.includes(gadget) ? 'Убрать из сравнения' : 'К сравнению';
+  const isCompared = selected.some((device) =>
+  reviewDeviceKey(device) === reviewDeviceKey(gadget)
+);
+button.textContent = isCompared ? 'Убрать из сравнения' : 'К сравнению';
   button.setAttribute('aria-label', `${button.textContent}: ${gadget.name}`);
   button.addEventListener('click', () => toggleComparison(gadget));
 
@@ -188,65 +222,6 @@ function renderCatalog() {
   resultCount.textContent = visibleGadgets.length
     ? `Найдено устройств: ${visibleGadgets.length}`
     : 'Устройства не найдены. Попробуйте изменить поиск или фильтры.';
-}
-
-function addHeader(row, label, scope) {
-  const header = document.createElement('th');
-  header.scope = scope;
-  header.textContent = label;
-  row.append(header);
-}
-
-function renderComparison() {
-  selectedDevices.replaceChildren();
-  comparisonTable.replaceChildren();
-
-  for (const gadget of selected) {
-    const item = document.createElement('li');
-    const button = document.createElement('button');
-
-    button.type = 'button';
-    button.textContent = 'Убрать';
-    button.setAttribute('aria-label', `Убрать из сравнения: ${gadget.name}`);
-    button.addEventListener('click', () => toggleComparison(gadget));
-
-    item.append(gadget.name, button);
-    selectedDevices.append(item);
-  }
-
-  if (selected.length < 2) return;
-
-  const table = document.createElement('table');
-  const caption = table.createCaption();
-  caption.textContent = 'Характеристики выбранных устройств';
-
-  const heading = table.createTHead().insertRow();
-  addHeader(heading, 'Характеристика', 'col');
-  for (const gadget of selected) {
-    addHeader(heading, gadget.name, 'col');
-  }
-
-  const body = table.createTBody();
-    const characteristics = [
-    ['Экран', formatScreen],
-    ['Процессор', (gadget) => gadget.processor],
-    ['Оперативная память', (gadget) =>
-      gadget.ram == null ? 'Нет данных' : `${gadget.ram} ГБ`],
-    ['Встроенная память', formatStorage],
-    ['Аккумулятор', (gadget) => gadget.battery ?? 'Нет данных'],
-    ['Учебная цена', formatPrice],
-  ];
-
-  for (const [label, getValue] of characteristics) {
-    const row = body.insertRow();
-    addHeader(row, label, 'row');
-
-    for (const gadget of selected) {
-      row.insertCell().textContent = getValue(gadget);
-    }
-  }
-
-  comparisonTable.append(table);
 }
 
 const themeToggle = document.querySelector('#theme-toggle');
