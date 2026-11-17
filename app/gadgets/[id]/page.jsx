@@ -28,7 +28,16 @@ function findReviews(id) {
 }
 
 export default function GadgetPage() {
-  const { id } = useParams();
+  const { id: routeId } = useParams();
+let id = routeId;
+
+if (typeof routeId === 'string' && routeId.startsWith('%')) {
+  try {
+    id = decodeURIComponent(routeId);
+  } catch {
+    // Некорректный адрес обработает сообщение «Товар не найден».
+  }
+}
   const [page, setPage] = useState(null);
   const [status, setStatus] = useState('');
 
