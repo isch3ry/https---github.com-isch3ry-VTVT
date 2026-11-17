@@ -154,6 +154,12 @@ if (gadget.details) {
 }
 
 card.append(button, favoriteButton);
+const detailsLink = document.createElement('a');
+detailsLink.className = 'product-details-link';
+detailsLink.href = `/gadgets/${encodeURIComponent(reviewDeviceKey(gadget))}`;
+detailsLink.textContent = 'Подробнее';
+detailsLink.setAttribute('aria-label', `Подробнее о ${gadget.name}`);
+card.append(detailsLink);
   return card;
 }
 

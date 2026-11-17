@@ -350,3 +350,36 @@ button:focus-visible {
 #review-form button {
   margin-top: 12px;
 }
+.product-details-link {
+  display: block;
+  width: fit-content;
+  margin-top: 12px;
+  color: inherit;
+}
+
+.product-page > a {
+  display: inline-block;
+  margin-bottom: 16px;
+  color: inherit;
+}
+
+.product-specs {
+  margin: 0;
+}
+
+.product-specs > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 4px 16px;
+  padding-block: 10px;
+  border-bottom: 1px solid currentColor;
+}
+
+.product-specs dt {
+  font-weight: 600;
+}
+
+.product-specs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
