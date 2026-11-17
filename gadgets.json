@@ -54,10 +54,7 @@
     "battery": "8 400 мА·ч",
     "price": 369990
   },
-  
-  
-  
-{
+  {
     "name": "Xiaomi Pad 6",
     "category": "Планшет",
     "brand": "Xiaomi",
@@ -67,5 +64,17 @@
     "ram": 6,
     "battery": "8 840 мА·ч",
     "price": 159990
+  },
+  {
+    "name": "iPhone 16 Pro",
+    "brand": "Apple",
+    "category": "Смартфон",
+    "screen": 6.3,
+    "storage": 128,
+    "price": 400000,
+    "ram": 8,
+    "processor": "Нет данных",
+    "battery": null,
+    "details": ""
   }
 ]

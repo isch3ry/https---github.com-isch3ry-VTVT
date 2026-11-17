@@ -372,7 +372,7 @@ window.addEventListener('storage', (event) => {
   if (event.key === reviewKey || event.key === null) renderReviews();
 });
 refreshReviewDevices();
-productForm.addEventListener('submit', (event) => {
+productForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const fields = new FormData(productForm);
 
@@ -394,22 +394,30 @@ productForm.addEventListener('submit', (event) => {
     return;
   }
 
-  try {
-    const savedProducts = readList(productsKey);
-    localStorage.setItem(productsKey, JSON.stringify([...savedProducts, product]));
-  } catch {
-    productStatus.textContent = 'Не удалось сохранить товар в браузере.';
-    return;
-  }
+    const submitButton = productForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  productStatus.textContent = 'Сохраняем товар…';
 
-  gadgets.push(product);
-  if (!brands.includes(product.brand)) {
-    brands.push(product.brand);
-    brands.sort((first, second) => first.localeCompare(second, 'ru'));
-    brand.replaceChildren(
-      new Option('Все бренды', ''),
-      ...brands.map((name) => new Option(name, name)),
-    );
+  try {
+    const response = await fetch('/api/gadgets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(product),
+    });
+
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw new Error('Запустите сайт командой npm run dev:next.');
+    }
+
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+
+    gadgets.push(result);
+  } catch (error) {
+    productStatus.textContent = error.message || 'Не удалось сохранить товар.';
+    return;
+  } finally {
+    submitButton.disabled = false;
   }
 
   productForm.reset();
@@ -423,3 +431,45 @@ productForm.addEventListener('submit', (event) => {
 
   productStatus.textContent = 'Товар добавлен. Его карточка показана в каталоге.';
 });
+
+async function loadServerCatalog() {
+  try {
+    const response = await fetch('/api/gadgets', { cache: 'no-store' });
+
+    if (!response.ok) throw new Error('Каталог недоступен');
+
+    const products = await response.json();
+    if (!Array.isArray(products)) throw new Error('Некорректный ответ каталога');
+
+    for (const product of products) {
+      const existing = gadgets.find((gadget) =>
+        reviewDeviceKey(gadget) === reviewDeviceKey(product) &&
+        gadget.screen === product.screen &&
+        gadget.storage === product.storage &&
+        gadget.price === product.price
+      );
+
+      if (existing) {
+        Object.assign(existing, product);
+      } else {
+        gadgets.push(product);
+      }
+    }
+
+    const currentBrand = brand.value;
+    brands.splice(0, brands.length, ...new Set(gadgets.map((gadget) => gadget.brand)));
+    brands.sort((first, second) => first.localeCompare(second, 'ru'));
+    brand.replaceChildren(
+      new Option('Все бренды', ''),
+      ...brands.map((name) => new Option(name, name)),
+    );
+    brand.value = currentBrand;
+
+    renderCatalog();
+    refreshReviewDevices();
+  } catch {
+    productStatus.textContent = 'Для записи товаров в файл запустите npm run dev:next.';
+  }
+}
+
+loadServerCatalog();
