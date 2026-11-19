@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GadgetCompare — каталог гаджетов</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <header class="top">
+  <div class="wrap top-inner">
+    <a href="./">GadgetCompare</a>
+    <nav class="tools-nav" aria-label="Разделы">
+    <a href="#reviews">Отзывы владельцев</a>
+      <a href="#admin">Админ-панель</a>
+    </nav>
+    <button id="theme-toggle" class="theme-toggle" type="button">
+      Тёмная тема
+    </button>
+  </div>
+</header>
+  <main class="wrap">
+    <h1>Каталог гаджетов</h1>
+    <p>Найдите смартфон или планшет по названию и характеристикам.</p>
+    <div class="filters">
+  <label>
+    Поиск
+    <input id="search" type="search" placeholder="Например, Galaxy">
+  </label>
+
+  <label>
+    Категория
+    <select id="category">
+      <option value="">Все устройства</option>
+      <option value="Смартфон">Смартфоны</option>
+      <option value="Планшет">Планшеты</option>
+    </select>
+  </label>
+
+  <label>
+    Бренд
+    <select id="brand">
+      <option value="">Все бренды</option>
+    </select>
+  </label>
+
+  <label>
+    Максимальная цена, ₸
+    <input id="max-price" type="number" min="0" step="1"
+           placeholder="Например, 350000">
+  </label>
+
+  <label>
+    Сортировка
+    <select id="sort-price">
+      <option value="">По умолчанию</option>
+      <option value="asc">Сначала дешевле</option>
+      <option value="desc">Сначала дороже</option>
+    </select>
+  </label>
+
+  <label class="favorites-filter">
+    <input id="favorites-only" type="checkbox">
+    Только избранное
+  </label>
+</div>
+    <p id="result-count" role="status"></p>
+    <section id="catalog" aria-label="Устройства"></section>
+    <p><a id="compare-link" href="/compare">Сравнение (0)</a></p>
+<p id="comparison-status" role="status"></p>
+<section class="panel" id="reviews" aria-labelledby="reviews-title">
+  <h2 id="reviews-title">Отзывы владельцев</h2>
+  <p>Как гаджет показал себя со временем? Расскажите о батарее, удобстве или проблемах, которые заметили.</p>
+
+  <label>
+    Модель
+    <select id="review-device"></select>
+  </label>
+
+  <p id="review-summary"></p>
+  <div id="review-list"></div>
+
+  <h3>Оставить отзыв</h3>
+  <form id="review-form">
+    <div class="form-fields">
+      <label>
+        Имя
+        <input name="author" maxlength="40" required>
+      </label>
+      <label>
+        Оценка
+        <select name="rating" required>
+          <option value="">Выберите оценку</option>
+          <option value="5">5 — отлично</option>
+          <option value="4">4 — хорошо</option>
+          <option value="3">3 — нормально</option>
+          <option value="2">2 — плохо</option>
+          <option value="1">1 — очень плохо</option>
+        </select>
+      </label>
+    </div>
+    <label>
+      Ваш опыт использования
+      <textarea name="message" rows="4" maxlength="1000" required></textarea>
+    </label>
+    <button type="submit">Сохранить отзыв</button>
+    <p id="review-status" role="status"></p>
+  </form>
+</section>
+    <section class="panel" id="admin" aria-labelledby="admin-title">
+      <h2 id="admin-title">Админ-панель</h2>
+      <p>Добавленные товары сохраняются в этом браузере.</p>
+      <form id="product-form">
+        <div class="form-fields">
+          <label>Название<input name="name" required maxlength="100"></label>
+          <label>Бренд<input name="brand" required maxlength="60"></label>
+          <label>Категория<select name="category" required>
+            <option value="Смартфон">Смартфон</option>
+            <option value="Планшет">Планшет</option>
+          </select></label>
+          <label>Диагональ экрана, дюймы<input name="screen" type="number" min="0.1" step="0.1" required></label>
+          <label>Память, ГБ<input name="storage" type="number" min="1" step="1" required></label>
+          <label>Цена, ₸<input name="price" type="number" min="0" step="1" required></label>
+          <label>Процессор<input name="processor" maxlength="100"></label>
+          <label>Оперативная память, ГБ<input name="ram" type="number" min="1" step="1"></label>
+          <label>Аккумулятор<input name="battery" maxlength="100" placeholder="Например, 5000 мА·ч"></label>
+          <label>Другие характеристики<input name="details" maxlength="240" placeholder="Например, аккумулятор 5000 мА·ч"></label>
+        </div>
+        <button type="submit">Добавить в каталог</button>
+        <p id="product-status" role="status"></p>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
