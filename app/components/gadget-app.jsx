@@ -9,7 +9,7 @@ const keys = {
   favorites: 'gadgetcompare-favorites',
   comparison: 'gadgetcompare.comparison',
 };
-const categories = ['Смартфон', 'Планшет'];
+
 const identity = (p) => JSON.stringify([p.category, p.brand, p.name]);
 const money = (value) => value == null ? 'Цена не указана' : value.toLocaleString('ru-RU') + ' ₸';
 const productUrl = (p) => '/gadgets/' + encodeURIComponent(p.id);
@@ -35,17 +35,9 @@ async function initialProducts() {
   const serverProducts = await response.json();
   if (!Array.isArray(serverProducts)) throw new Error('Сервер вернул неверный каталог.');
 
-  // Снимок сохраняет локальное редактирование и удаление до переноса админ-панели.
-  const snapshot = localStorage.getItem(keys.products);
-  if (snapshot !== null) return read(keys.products, []);
-  const products = new Map();
-  for (const product of [...serverProducts, ...read('gadgetcompare.products', [])]) {
-    products.set(identity(product), {
-      ...product, id: product.id || identity(product),
-    });
-  }
-  return [...products.values()];
+  return serverProducts;
 }
+
 function safeImage(value) {
   return typeof value === 'string' &&
     /^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(value);
@@ -63,6 +55,72 @@ function decodeId(value) {
 }
 export default function GadgetApp({ view = 'catalog', routeId }) {
   const [data, setData] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [auth, setAuth] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [categoryName, setCategoryName] = useState('');
+  async function requestAdmin(payload) {
+    const response = await fetch('/api/admin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      if (response.status === 401) setAuth((current) => ({ ...current, authenticated: false }));
+      throw new Error(result.error || 'Не удалось выполнить действие.');
+    }
+    return result;
+  }
+  async function refreshAdmin() {
+    const response = await fetch('/api/admin', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Не удалось загрузить категории.');
+    const state = await response.json();
+    setCategories(state.categories);
+    setAuth(state);
+    return state;
+  }
+  async function login(event) {
+    event.preventDefault();
+    const password = new FormData(event.currentTarget).get('password');
+    setBusy(true);
+    try {
+      await requestAdmin({ action: 'login', password, setup: !auth.configured });
+      await refreshAdmin();
+      setNotice('Вход выполнен.');
+    } catch (error) { setNotice(error.message); }
+    finally { setBusy(false); }
+  }
+  async function logout() {
+    try { await requestAdmin({ action: 'logout' }); await refreshAdmin(); }
+    catch (error) { setNotice(error.message); }
+  }
+  async function addCategory(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const result = await requestAdmin({ action: 'category', name: categoryName });
+      setCategories(result.categories);
+      setDraft((current) => ({ ...current, category: categoryName.trim() }));
+      setCategoryName('');
+      setNotice('Категория добавлена. Теперь можно создать товар.');
+    } catch (error) { setNotice(error.message); }
+    finally { setBusy(false); }
+  }
+  async function migrateLocalProducts() {
+    setBusy(true);
+    try {
+      const saved = localStorage.getItem(keys.products);
+      const products = saved !== null ? read(keys.products, []) : read('gadgetcompare.products', []);
+      if (!products.length) { setNotice('Локальных товаров для переноса нет.'); return; }
+      const normalized = products.map((p) => ({ ...p, id: p.id || identity(p) }));
+      await requestAdmin({ action: 'import', products: normalized });
+      const serverProducts = await initialProducts();
+      setData((current) => ({ ...current, products: serverProducts }));
+      await refreshAdmin();
+      setNotice('Локальные товары перенесены в базу. Исходная копия осталась в браузере.');
+    } catch (error) { setNotice(error.message); }
+    finally { setBusy(false); }
+  }
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [theme, setTheme] = useState('light');
@@ -86,6 +144,7 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
       const current = ++generation;
       try {
         const products = await initialProducts();
+        await refreshAdmin();
         if (!active || current !== generation) return;
         const reviews = read(keys.reviews, []);
         const favorites = read(keys.favorites, []);
@@ -115,7 +174,7 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
     // Если одна из записей не удалась, восстанавливаем предыдущие значения.
     const previous = [];
     try {
-      for (const key of changedKeys) {
+      for (const key of changedKeys.filter((key) => key !== 'products')) {
         previous.push([keys[key], localStorage.getItem(keys[key])]);
         const value = key === 'comparison'
           ? next.products.filter((p) => next.comparison.includes(p.id))
@@ -132,7 +191,8 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
           else localStorage.setItem(key, value);
         } catch {}
       }
-      setNotice('Не удалось сохранить изменения. Возможно, память браузера заполнена. Попробуйте уменьшить фотографию.');
+      setData(next);
+      setNotice('Основное действие выполнено. Не удалось сохранить часть локальных данных браузера.');
       return false;
     }
   }
@@ -239,7 +299,7 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
     reader.onerror = () => setNotice('Не удалось прочитать фотографию.');
     reader.readAsDataURL(file);
   }
-  function saveProduct(event) {
+  async function saveProduct(event) {
     event.preventDefault();
     if (!draft.name.trim() || !draft.brand.trim()) { setNotice('Укажите название и бренд.'); return; }
     if (draft.image && !safeImage(draft.image)) { setNotice('Укажите ссылку http/https или загрузите фотографию.'); return; }
@@ -251,15 +311,23 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
       ram: draft.ram === '' || draft.ram == null ? null : Number(draft.ram),
       refreshRate: draft.refreshRate === '' || draft.refreshRate == null ? null : Number(draft.refreshRate),
     };
+    setBusy(true);
+    try { await requestAdmin({ action: 'save', product }); }
+    catch (error) { setNotice(error.message); return; }
+    finally { setBusy(false); }
     const old = data.products.find((p) => p.id === editing);
     const products = editing ? data.products.map((p) => p.id === editing ? product : p) : [...data.products, product];
     const reviews = data.reviews.map((r) => old && r.device === identity(old) ? { ...r, device: product.id } : r);
     const favorites = data.favorites.map((name) => old && name === old.name ? product.name : name);
     if (commit({ ...data, products, reviews, favorites }, ['products', 'reviews', 'favorites', 'comparison'])) {
-      setDraft(emptyProduct); setEditing(null); setNotice('Товар сохранён в каталоге.');
+      setDraft(emptyProduct); setEditing(null); setNotice('Товар сохранён в базе данных.');
     }
   }
-  function deleteProduct(product) {
+  async function deleteProduct(product) {
+    setBusy(true);
+    try { await requestAdmin({ action: 'delete', id: product.id }); }
+    catch (error) { setNotice(error.message); return; }
+    finally { setBusy(false); }
     const products = data.products.filter((p) => p.id !== product.id);
     const comparison = data.comparison.filter((id) => id !== product.id);
     const favorites = data.favorites.filter((name) => name !== product.name);
@@ -284,7 +352,7 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
     try {
       const incoming = JSON.parse(await file.text());
       if (incoming.version !== 2 || !['products', 'reviews', 'favorites', 'comparison'].every((key) => Array.isArray(incoming[key]))) throw Error();
-      if (!incoming.products.every((p) => typeof p.id === 'string' && typeof p.name === 'string' && categories.includes(p.category) && Number.isFinite(p.screen) && Number.isFinite(p.storage) && Number.isFinite(p.price))) throw Error();
+      if (!incoming.products.every((p) => typeof p.id === 'string' && typeof p.name === 'string' && typeof p.category === 'string' && p.category.trim().length > 0 && Number.isFinite(p.screen) && Number.isFinite(p.storage) && Number.isFinite(p.price))) throw Error();
       if (!incoming.reviews.every((r) => typeof r.device === 'string' && typeof r.author === 'string' && typeof r.message === 'string' && Number.isInteger(r.rating) && r.rating >= 1 && r.rating <= 5)) throw Error();
       if (!incoming.favorites.every((v) => typeof v === 'string') || !incoming.comparison.every((v) => typeof v === 'string')) throw Error();
       if (new Set(incoming.products.map((p) => p.id)).size !== incoming.products.length) throw Error();
@@ -295,6 +363,8 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
         favorites: [...new Set([...data.favorites, ...incoming.favorites])],
         comparison: data.comparison,
       };
+      await requestAdmin({ action: 'import', products: next.products });
+      await refreshAdmin();
       if (commit(next, ['products', 'reviews', 'favorites'])) setNotice('Данные из копии добавлены. Существующие записи с тем же идентификатором обновлены.');
     } catch { setNotice('Не удалось импортировать файл. Выберите резервную копию GadgetCompare.'); }
   }
@@ -335,7 +405,7 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
       </div>
       {notice && <div className="notice" role="status">{notice}<button aria-label="Закрыть сообщение" onClick={() => setNotice('')}>×</button></div>}
       {(view === 'catalog' || view === 'favorites') && <>
-        {<div className="category-tabs" aria-label="Категория">{categories.map((name) => <button key={name} aria-pressed={category === name} onClick={() => chooseCategory(name)}>{name === 'Смартфон' ? 'Смартфоны' : 'Планшеты'}</button>)}</div>}
+        {<div className="category-tabs" aria-label="Категория">{categories.map((name) => <button key={name} aria-pressed={category === name} onClick={() => chooseCategory(name)}>{name === 'Смартфон' ? 'Смартфоны' : name === 'Планшет' ? 'Планшеты' : name}</button>)}</div>}
         <div className="catalog-layout"><aside className="surface filters-panel">
           <h2>Подобрать устройство</h2>
           <label>Поиск<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Название или процессор" /></label>
@@ -343,7 +413,7 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
           <label>Цена до, ₸<input type="number" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Без ограничения" /></label>
           <label>Память от<select value={storage} onChange={(e) => setStorage(e.target.value)}><option value="">Любой объём</option>{numericOptions('storage').map((v) => <option key={v} value={v}>{v} ГБ</option>)}</select></label>
           <label>ОЗУ от<select value={ram} onChange={(e) => setRam(e.target.value)}><option value="">Любой объём</option>{numericOptions('ram').map((v) => <option key={v} value={v}>{v} ГБ</option>)}</select></label>
-          <label>{category === 'Планшет' ? 'Диагональ планшета от' : 'Диагональ смартфона от'}<select value={screen} onChange={(e) => setScreen(e.target.value)}><option value="">Любой экран</option>{numericOptions('screen').map((v) => <option key={v} value={v}>{v}″</option>)}</select></label>
+          <label>{'Диагональ экрана от'}<select value={screen} onChange={(e) => setScreen(e.target.value)}><option value="">Любой экран</option>{numericOptions('screen').map((v) => <option key={v} value={v}>{v}″</option>)}</select></label>
           <button onClick={() => { setQuery(''); setBrand(''); setBudget(''); setStorage(''); setRam(''); setScreen(''); setSort('name'); }}>Сбросить фильтры</button>
         </aside><section aria-label="Каталог"><div className="catalog-toolbar"><span className="muted">Найдено устройств · {visible.length}</span><label>Сортировка<select value={sort} onChange={(e) => setSort(e.target.value)}>
           <option value="name">По названию</option><option value="price-asc">Сначала дешевле</option><option value="price-desc">Сначала дороже</option><option value="storage">Больше памяти</option><option value="screen">Больше экран</option><option value="rating">Выше оценка</option>
@@ -360,15 +430,27 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
         {compared.length < 2 ? <p>Добавьте ещё одну модель этой категории. <a href="/">Выбрать устройство</a></p> : <div className="table-scroll"><table><caption>Характеристики выбранных моделей</caption><thead><tr><th scope="col">Характеристика</th>{compared.map((p) => <th scope="col" key={p.id}>{p.name}</th>)}</tr></thead><tbody>{[...specs, ['price','Цена',' ₸']].map(([key,label,unit]) => <tr key={key}><th scope="row">{label}</th>{compared.map((p) => <td key={p.id}>{p[key] == null || p[key] === '' ? 'Нет данных' : p[key] + unit}</td>)}</tr>)}</tbody></table></div>}
       </>}</section>}
       {view === 'reviews' && <><div className="surface reviews-toolbar"><label>Устройство<select value={reviewFilter} onChange={(e) => setReviewFilter(e.target.value)}><option value="">Все модели</option>{data.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><p className="muted">Чтобы оставить отзыв, откройте страницу устройства.</p></div><div className="review-feed">{data.reviews.filter((r) => !reviewFilter || r.device === reviewFilter || r.device === identity(data.products.find((p) => p.id === reviewFilter))).slice().reverse().map(reviewCard)}{!data.reviews.length && <div className="empty-state">Пока нет отзывов. <a href="/">Выбрать устройство</a></div>}</div></>}
-      {view === 'admin' && <>
+      {view === 'admin' && auth && !auth.authenticated && <section className="surface section-panel">
+        <h2>{auth.configured ? 'Вход администратора' : 'Создание пароля администратора'}</h2>
+        <p className="muted">{auth.configured ? 'Войдите для изменения каталога и категорий.' : 'Задайте пароль от 12 символов. Сохраните его для следующего входа.'}</p>
+        <form className="review-form" onSubmit={login}>
+          <label>Пароль<input name="password" type="password" required minLength={auth.configured ? 1 : 12} maxLength={128} autoComplete={auth.configured ? 'current-password' : 'new-password'} /></label>
+          <button className="primary" disabled={busy}>{auth.configured ? 'Войти' : 'Создать пароль и войти'}</button>
+        </form>
+      </section>}
+      {view === 'admin' && auth?.authenticated && <>
+        <div className="button-row"><button onClick={logout}>Выйти</button><button disabled={busy} onClick={migrateLocalProducts}>Перенести локальные товары в базу</button></div>
+        <section className="surface section-panel"><h2>Категории</h2><p className="muted">{categories.join(' · ')}</p>
+          <form className="category-create" onSubmit={addCategory}><label>Новая категория<input required maxLength={60} value={categoryName} onChange={(e) => setCategoryName(e.target.value)} placeholder="Например, Ноутбук" /></label><button className="primary" disabled={busy}>Добавить категорию</button></form>
+        </section>
         <div className="admin-tools surface"><div><strong>Резервная копия</strong><p className="muted">Скачайте товары, отзывы и избранное перед переносом в другой браузер.</p></div><div className="button-row"><button onClick={exportData}>Скачать JSON</button><label className="file-button">Импорт копии<input type="file" accept=".json,application/json" onChange={importData} /></label></div></div>
         <section className="surface section-panel" id="editor"><h2>{editing ? 'Редактировать товар' : 'Добавить устройство'}</h2><form onSubmit={saveProduct}><div className="editor-grid">
           <label>Категория<select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>{categories.map((v) => <option key={v}>{v}</option>)}</select></label>
           {[['name','Название','text'],['brand','Бренд','text'],['price','Цена, ₸','number'],['screen','Диагональ, дюймы','number'],['storage','Память, ГБ','number'],['ram','ОЗУ, ГБ','number'],['processor','Процессор','text'],['battery','Аккумулятор','text'],['os','Операционная система','text'],['refreshRate','Частота экрана, Гц','number']].map(([key,label,type]) => <label key={key}>{label}<input type={type} value={draft[key] ?? ''} min={key === 'price' ? '0' : key === 'screen' ? '0.1' : '1'} step={key === 'screen' ? '0.1' : '1'} required={['name','brand','price','screen','storage'].includes(key)} maxLength={100} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} /></label>)}
         </div><label>Описание и дополнительные характеристики<textarea rows="3" maxLength="2000" value={draft.details} onChange={(e) => setDraft({ ...draft, details: e.target.value })} /></label>
         <div className="photo-editor"><div><label>Ссылка на фотографию<input type="url" value={draft.image?.startsWith('data:') ? '' : draft.image || ''} onChange={(e) => setDraft({ ...draft, image: e.target.value })} placeholder="https://..." /></label><label>Или загрузите JPG, PNG, WebP до 700 КБ<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} /></label>{draft.image && <button type="button" onClick={() => setDraft({ ...draft, image: '' })}>Убрать фото</button>}</div><div className="photo-preview"><Photo product={draft} /></div></div>
-        <div className="button-row"><button className="primary">{editing ? 'Сохранить изменения' : 'Добавить товар'}</button>{editing && <button type="button" onClick={() => { setEditing(null); setDraft(emptyProduct); }}>Отменить</button>}</div></form></section>
-        <section className="surface section-panel"><h2>Товары · {data.products.length}</h2><label className="admin-search">Поиск товара<input value={query} onChange={(e) => setQuery(e.target.value)} /></label><div className="admin-list">{data.products.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())).map((p) => <div className="admin-item" key={p.id}><div><a href={productUrl(p)}><strong>{p.name}</strong></a><p className="muted">{p.category} · {money(p.price)}</p></div><div className="button-row"><button onClick={() => startEdit(p)}>Редактировать</button><button className="danger" onClick={() => setPendingDelete(p.id)}>Удалить</button></div>{pendingDelete === p.id && <div className="delete-confirm"><span>Удалить «{p.name}» из каталога?</span><button className="danger" onClick={() => deleteProduct(p)}>Да, удалить</button><button onClick={() => setPendingDelete(null)}>Отмена</button></div>}</div>)}</div></section>
+        <div className="button-row"><button disabled={busy} className="primary">{editing ? 'Сохранить изменения' : 'Добавить товар'}</button>{editing && <button type="button" onClick={() => { setEditing(null); setDraft(emptyProduct); }}>Отменить</button>}</div></form></section>
+        <section className="surface section-panel"><h2>Товары · {data.products.length}</h2><label className="admin-search">Поиск товара<input value={query} onChange={(e) => setQuery(e.target.value)} /></label><div className="admin-list">{data.products.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())).map((p) => <div className="admin-item" key={p.id}><div><a href={productUrl(p)}><strong>{p.name}</strong></a><p className="muted">{p.category} · {money(p.price)}</p></div><div className="button-row"><button onClick={() => startEdit(p)}>Редактировать</button><button className="danger" onClick={() => setPendingDelete(p.id)}>Удалить</button></div>{pendingDelete === p.id && <div className="delete-confirm"><span>Удалить «{p.name}» из каталога?</span><button disabled={busy} className="danger" onClick={() => deleteProduct(p)}>Да, удалить</button><button onClick={() => setPendingDelete(null)}>Отмена</button></div>}</div>)}</div></section>
       </>}
     </main><footer className="gc-shell gc-footer"><a className="logo" href="/">GadgetCompare</a><p>Каталог, сравнение и опыт владельцев.</p></footer>
   </div>;
