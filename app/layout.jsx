@@ -1,13 +1,8 @@
-import '../style.css';
-
+import './frontend.css';
 export const metadata = {
-  title: 'GadgetCompare — каталог гаджетов',
+  title: 'GadgetCompare — устройства и отзывы',
+  description: 'Сравнивайте устройства, изучайте характеристики и опыт владельцев.',
 };
-
 export default function RootLayout({ children }) {
-  return (
-    <html lang="ru" suppressHydrationWarning>
-      <body>{children}</body>
-    </html>
-  );
+  return <html lang="ru" suppressHydrationWarning><body>{children}</body></html>;
 }
