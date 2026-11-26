@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { youtubeVideoUrl, reviewLink, publicHttpsUrl } from '../../lib/product-media.mjs';
+import { allSpecifications, getSpecifications, formatSpecification, comparisonRows } from '../../lib/product-specs.mjs';
 
 
 const keys = {
@@ -17,11 +19,6 @@ const emptyProduct = {
   name: '', brand: '', category: 'Смартфон', price: '', screen: '', storage: '',
   ram: '', processor: '', battery: '', details: '', image: '', os: '', refreshRate: '',
 };
-const specs = [
-  ['screen', 'Экран', '″'], ['storage', 'Память', ' ГБ'], ['ram', 'ОЗУ', ' ГБ'],
-  ['processor', 'Процессор', ''], ['battery', 'Аккумулятор', ''],
-  ['os', 'Операционная система', ''], ['refreshRate', 'Частота экрана', ' Гц'],
-];
 function read(key, fallback) {
   const saved = localStorage.getItem(key);
   if (saved === null) return fallback;
@@ -48,6 +45,17 @@ function Photo({ product }) {
   return safeImage(product.image) && !failed
     ? <img className="device-photo" src={product.image} alt={product.name} onError={() => setFailed(true)} />
     : <div className="photo-empty"><span aria-hidden="true">▯</span><small>Фото пока нет</small></div>;
+}
+function VideoReview({ product }) {
+  return <a className="video-review-link" href={reviewLink(product)} target="_blank" rel="noopener noreferrer">
+    <span aria-hidden="true">▶</span>{youtubeVideoUrl(product.videoUrl) ? 'Видеообзор на YouTube' : 'Найти обзоры на YouTube'}
+  </a>;
+}
+function PhotoCredit({ product }) {
+  if (!product.imageSource || !publicHttpsUrl(product.imageSource)) return null;
+  return <div className="photo-credit">Фото: {product.imageAuthor || 'Wikimedia Commons'} · <a href={product.imageSource} target="_blank" rel="noopener noreferrer">Источник</a>
+    {product.imageLicense && <> · {publicHttpsUrl(product.imageLicenseUrl) ? <a href={product.imageLicenseUrl} target="_blank" rel="noopener noreferrer">{product.imageLicense}</a> : product.imageLicense}</>}
+  </div>;
 }
 function decodeId(value) {
   if (!value?.startsWith('%')) return value;
@@ -128,14 +136,77 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
   const [query, setQuery] = useState('');
   const [brand, setBrand] = useState('');
   const [budget, setBudget] = useState('');
-  const [storage, setStorage] = useState('');
-  const [ram, setRam] = useState('');
-  const [screen, setScreen] = useState('');
+  const [specFilters, setSpecFilters] = useState({});
+  const [onlyDifferences, setOnlyDifferences] = useState(false);
   const [sort, setSort] = useState('name');
   const [reviewFilter, setReviewFilter] = useState('');
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState(emptyProduct);
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [photos, setPhotos] = useState([]);
+  const [photoQuery, setPhotoQuery] = useState('');
+  const [photoStatus, setPhotoStatus] = useState('');
+  const [searchingPhotos, setSearchingPhotos] = useState(false);
+  const photoRequest = useRef(null);
+  useEffect(() => {
+    photoRequest.current?.abort();
+    setPhotos([]); setPhotoStatus(''); setSearchingPhotos(false);
+    const brand = draft.brand || '';
+    setPhotoQuery(draft.name.toLowerCase().includes(brand.toLowerCase()) ? draft.name : (brand + ' ' + draft.name).trim());
+    return () => photoRequest.current?.abort();
+  }, [draft.name, draft.brand, editing]);
+  function setProductImage(image, credit = {}) {
+    setDraft((current) => ({ ...current, image, imageAuthor: '', imageSource: '', imageLicense: '', imageLicenseUrl: '', ...credit }));
+  }
+  async function searchPhotos() {
+    if (!photoQuery.trim()) { setPhotoStatus('Сначала укажите название модели.'); return; }
+    photoRequest.current?.abort();
+    const controller = new AbortController();
+    photoRequest.current = controller;
+    setSearchingPhotos(true); setPhotos([]); setPhotoStatus('');
+    try {
+      const response = await fetch('/api/photos?q=' + encodeURIComponent(photoQuery.trim()), { signal: controller.signal, cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (photoRequest.current !== controller || controller.signal.aborted) return;
+      setPhotos(result.photos);
+      setPhotoStatus(result.photos.length ? 'Выберите фото именно вашей модели, затем сохраните товар.' : 'Подходящие фото не найдены. Уточните запрос или загрузите файл.');
+    } catch (error) {
+      if (!controller.signal.aborted) setPhotoStatus(error.message || 'Не удалось загрузить фото.');
+    } finally {
+      if (photoRequest.current === controller) setSearchingPhotos(false);
+    }
+  }
+  const [filtersReady, setFiltersReady] = useState(false);
+
+  useEffect(() => {
+    if (view !== 'catalog') return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('gadgetcompare.catalog.filters') || 'null');
+      if (saved && typeof saved === 'object') {
+        if (typeof saved.category === 'string') setCategory(saved.category);
+        if (typeof saved.query === 'string') setQuery(saved.query);
+        if (typeof saved.brand === 'string') setBrand(saved.brand);
+        if (typeof saved.budget === 'string') setBudget(saved.budget);
+        if (typeof saved.sort === 'string') setSort(saved.sort);
+        if (saved.specFilters && typeof saved.specFilters === 'object' && !Array.isArray(saved.specFilters)) {
+          setSpecFilters(Object.fromEntries(Object.entries(saved.specFilters).filter(([, value]) => typeof value === 'string')));
+        }
+      }
+    } catch {
+      // Недоступное хранилище оставляет фильтры текущего посещения рабочими.
+    }
+    setFiltersReady(true);
+  }, [view]);
+
+  useEffect(() => {
+    if (view !== 'catalog' || !filtersReady) return;
+    try {
+      sessionStorage.setItem('gadgetcompare.catalog.filters', JSON.stringify({ category, query, brand, budget, specFilters, sort }));
+    } catch {
+      // Сайт продолжает фильтровать каталог при заполненном хранилище.
+    }
+  }, [view, filtersReady, category, query, brand, budget, specFilters, sort]);
 
   useEffect(() => {
     let active = true;
@@ -237,22 +308,31 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
   }
   function chooseCategory(value) {
     setCategory(value);
-    setBrand(''); setStorage(''); setRam(''); setScreen('');
+    setBrand(''); setSpecFilters({}); setSort('name');
+  }
+
+  function clearComparison() {
+    if (commit({ ...data, comparison: [] }, ['comparison'])) {
+      setOnlyDifferences(false);
+      setNotice('Список сравнения очищен.');
+    }
   }
   function card(product) {
     const score = rating(product);
     return <article className="product-card" key={product.id}>
       <a className="photo-link" href={productUrl(product)}><Photo product={product} /></a>
       <div className="card-content">
+        <PhotoCredit product={product} />
         <div className="eyebrow">{product.category} · {product.brand}</div>
         <h2><a href={productUrl(product)}>{product.name}</a></h2>
-        <p className="muted">{product.screen}″ · {product.storage} ГБ{product.ram ? ' · ОЗУ ' + product.ram + ' ГБ' : ''}</p>
+        <p className="muted">{getSpecifications(product.category).filter((field) => product[field.key] != null && product[field.key] !== '').slice(0, 3).map((field) => formatSpecification(product, field)).join(' · ') || 'Характеристики не заполнены'}</p>
         <p className="rating">{score ? '★ ' + score + ' · ' + reviewsFor(product).length + ' отзывов' : 'Пока без отзывов'}</p>
         <strong className="price">{money(product.price)}</strong>
         <div className="card-actions">
           <button className="primary" onClick={() => toggleCompare(product)}>{data.comparison.includes(product.id) ? 'Убрать' : 'Сравнить'}</button>
           <button className="icon-button" aria-label={'Избранное — ' + product.name} aria-pressed={data.favorites.includes(product.name)} onClick={() => toggleFavorite(product)}>{data.favorites.includes(product.name) ? '♥' : '♡'}</button>
           <a className="details-link" href={productUrl(product)}>Подробнее →</a>
+          <VideoReview product={product} />
         </div>
       </div>
     </article>;
@@ -295,7 +375,7 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => setDraft((current) => ({ ...current, image: reader.result }));
+    reader.onload = () => setProductImage(reader.result);
     reader.onerror = () => setNotice('Не удалось прочитать фотографию.');
     reader.readAsDataURL(file);
   }
@@ -303,13 +383,15 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
     event.preventDefault();
     if (!draft.name.trim() || !draft.brand.trim()) { setNotice('Укажите название и бренд.'); return; }
     if (draft.image && !safeImage(draft.image)) { setNotice('Укажите ссылку http/https или загрузите фотографию.'); return; }
+    if (draft.videoUrl && !youtubeVideoUrl(draft.videoUrl)) { setNotice('Укажите ссылку на видео YouTube или youtu.be.'); return; }
     const duplicate = data.products.some((p) => p.id !== editing && identity(p).toLowerCase() === identity(draft).toLowerCase());
     if (duplicate) { setNotice('Товар с таким названием, брендом и категорией уже есть.'); return; }
     const product = {
       ...draft, id: editing || crypto.randomUUID(), name: draft.name.trim(), brand: draft.brand.trim(),
-      price: Number(draft.price), screen: Number(draft.screen), storage: Number(draft.storage),
-      ram: draft.ram === '' || draft.ram == null ? null : Number(draft.ram),
-      refreshRate: draft.refreshRate === '' || draft.refreshRate == null ? null : Number(draft.refreshRate),
+      price: Number(draft.price),
+      ...Object.fromEntries(allSpecifications.filter((field) => field.type === 'number').map((field) =>
+        [field.key, draft[field.key] === '' || draft[field.key] == null ? null : Number(draft[field.key])]
+      )),
     };
     setBusy(true);
     try { await requestAdmin({ action: 'save', product }); }
@@ -352,7 +434,7 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
     try {
       const incoming = JSON.parse(await file.text());
       if (incoming.version !== 2 || !['products', 'reviews', 'favorites', 'comparison'].every((key) => Array.isArray(incoming[key]))) throw Error();
-      if (!incoming.products.every((p) => typeof p.id === 'string' && typeof p.name === 'string' && typeof p.category === 'string' && p.category.trim().length > 0 && Number.isFinite(p.screen) && Number.isFinite(p.storage) && Number.isFinite(p.price))) throw Error();
+      if (!incoming.products.every((p) => typeof p.id === 'string' && typeof p.name === 'string' && typeof p.category === 'string' && p.category.trim().length > 0 && (p.screen == null || Number.isFinite(p.screen)) && (p.storage == null || Number.isFinite(p.storage)) && Number.isFinite(p.price))) throw Error();
       if (!incoming.reviews.every((r) => typeof r.device === 'string' && typeof r.author === 'string' && typeof r.message === 'string' && Number.isInteger(r.rating) && r.rating >= 1 && r.rating <= 5)) throw Error();
       if (!incoming.favorites.every((v) => typeof v === 'string') || !incoming.comparison.every((v) => typeof v === 'string')) throw Error();
       if (new Set(incoming.products.map((p) => p.id)).size !== incoming.products.length) throw Error();
@@ -374,22 +456,34 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
   const product = data.products.find((p) => p.id === decodeId(routeId) || identity(p) === decodeId(routeId));
   const categoryProducts = data.products.filter((p) => p.category === category);
   const brands = [...new Set(categoryProducts.map((p) => p.brand))].sort();
-  const numericOptions = (key) => [...new Set(categoryProducts.map((p) => p[key]).filter((value) => value != null && value !== ''))].sort((a, b) => a - b);
+  const categorySpecs = getSpecifications(category);
+  const filterOptions = (field) => [...new Set(categoryProducts.map((p) => p[field.key]).filter((value) => value != null && value !== ''))]
+    .sort((a, b) => field.type === 'number' ? a - b : String(a).localeCompare(String(b), 'ru'));
   const visible = data.products.filter((p) =>
     p.category === category && (view !== 'favorites' || data.favorites.includes(p.name)) &&
     (!query || (p.name + ' ' + p.brand + ' ' + (p.processor || '')).toLowerCase().includes(query.toLowerCase())) &&
     (!brand || p.brand === brand) && (!budget || p.price <= Number(budget)) &&
-    (!storage || p.storage >= Number(storage)) && (!ram || p.ram >= Number(ram)) &&
-    (!screen || p.screen >= Number(screen))
+    categorySpecs.every((field) => {
+      const value = specFilters[field.key];
+      if (!value) return true;
+      if (p[field.key] == null || p[field.key] === '') return false;
+      return field.type === 'number' ? p[field.key] >= Number(value) : String(p[field.key]) === value;
+    })
   ).sort((a, b) => {
     if (sort === 'price-asc') return (a.price ?? Infinity) - (b.price ?? Infinity);
     if (sort === 'price-desc') return (b.price ?? -Infinity) - (a.price ?? -Infinity);
-    if (sort === 'storage') return b.storage - a.storage;
-    if (sort === 'screen') return b.screen - a.screen;
+    if (sort.startsWith('spec:')) {
+      const key = sort.slice(5);
+      if (a[key] == null || a[key] === '') return b[key] == null || b[key] === '' ? 0 : 1;
+      if (b[key] == null || b[key] === '') return -1;
+      return b[key] - a[key];
+    }
     if (sort === 'rating') return Number(rating(b) || 0) - Number(rating(a) || 0);
     return a.name.localeCompare(b.name, 'ru');
   });
   const compared = data.products.filter((p) => data.comparison.includes(p.id));
+  const rows = comparisonRows(compared);
+  const shownRows = onlyDifferences ? rows.filter((row) => row.different) : rows;
   return <div className="gc-app">
     <header className="gc-header"><div className="gc-shell header-row">
       <a className="logo" href="/"><span>G</span> GadgetCompare</a>
@@ -411,23 +505,46 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
           <label>Поиск<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Название или процессор" /></label>
           <label>Бренд<select value={brand} onChange={(e) => setBrand(e.target.value)}><option value="">Любой бренд</option>{(view === 'favorites' ? [...new Set(data.products.map((p) => p.brand))] : brands).map((name) => <option key={name}>{name}</option>)}</select></label>
           <label>Цена до, ₸<input type="number" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Без ограничения" /></label>
-          <label>Память от<select value={storage} onChange={(e) => setStorage(e.target.value)}><option value="">Любой объём</option>{numericOptions('storage').map((v) => <option key={v} value={v}>{v} ГБ</option>)}</select></label>
-          <label>ОЗУ от<select value={ram} onChange={(e) => setRam(e.target.value)}><option value="">Любой объём</option>{numericOptions('ram').map((v) => <option key={v} value={v}>{v} ГБ</option>)}</select></label>
-          <label>{'Диагональ экрана от'}<select value={screen} onChange={(e) => setScreen(e.target.value)}><option value="">Любой экран</option>{numericOptions('screen').map((v) => <option key={v} value={v}>{v}″</option>)}</select></label>
-          <button onClick={() => { setQuery(''); setBrand(''); setBudget(''); setStorage(''); setRam(''); setScreen(''); setSort('name'); }}>Сбросить фильтры</button>
+          {categorySpecs.map((field) => <label key={field.key}>{field.label}{field.type === 'number' ? ' от' : ''}
+            <select value={specFilters[field.key] || ''} onChange={(e) => setSpecFilters({ ...specFilters, [field.key]: e.target.value })}>
+              <option value="">Любое значение</option>
+              {filterOptions(field).map((value) => <option key={value} value={value}>{value}{field.unit || ''}</option>)}
+            </select>
+          </label>)}
+          <button onClick={() => { setQuery(''); setBrand(''); setBudget(''); setSpecFilters({}); setSort('name'); }}>Сбросить фильтры</button>
         </aside><section aria-label="Каталог"><div className="catalog-toolbar"><span className="muted">Найдено устройств · {visible.length}</span><label>Сортировка<select value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="name">По названию</option><option value="price-asc">Сначала дешевле</option><option value="price-desc">Сначала дороже</option><option value="storage">Больше памяти</option><option value="screen">Больше экран</option><option value="rating">Выше оценка</option>
+          <option value="name">По названию</option><option value="price-asc">Сначала дешевле</option><option value="price-desc">Сначала дороже</option>{categorySpecs.filter((field) => field.type === 'number').map((field) => <option key={field.key} value={'spec:' + field.key}>{field.label} ↓</option>)}<option value="rating">Выше оценка</option>
         </select></label></div><div className="product-grid">{visible.map(card)}</div>{!visible.length && <div className="empty-state">Устройств пока нет. Измените фильтры или добавьте модели в избранное.</div>}</section></div>
       </>}
       {view === 'product' && (!product ? <div className="empty-state">Товар не найден. <a href="/">Вернуться в каталог</a></div> : <>
         <a className="back-link" href="/">← В каталог</a>
-        <section className="product-hero surface"><div className="hero-photo"><Photo product={product} /></div><div><p className="eyebrow">{product.category} · {product.brand}</p><h2>{product.name}</h2><p className="rating">{rating(product) ? '★ ' + rating(product) : 'Оценок пока нет'}</p><p className="hero-price">{money(product.price)}</p><p className="description">{product.details || 'Характеристики устройства представлены ниже.'}</p><div className="button-row"><button className="primary" onClick={() => toggleCompare(product)}>{data.comparison.includes(product.id) ? 'Убрать из сравнения' : 'К сравнению'}</button><button onClick={() => toggleFavorite(product)}>{data.favorites.includes(product.name) ? '♥ В избранном' : '♡ В избранное'}</button><a href="#product-reviews">Читать отзывы</a></div></div></section>
-        <section className="surface section-panel"><h2>Характеристики</h2><dl className="spec-list">{specs.map(([key, label, unit]) => <div key={key}><dt>{label}</dt><dd>{product[key] == null || product[key] === '' ? 'Нет данных' : product[key] + unit}</dd></div>)}</dl></section>
+        <section className="product-hero surface"><div><div className="hero-photo"><Photo product={product} /></div><PhotoCredit product={product} /></div><div><p className="eyebrow">{product.category} · {product.brand}</p><h2>{product.name}</h2><p className="rating">{rating(product) ? '★ ' + rating(product) : 'Оценок пока нет'}</p><p className="hero-price">{money(product.price)}</p><p className="description">{product.details || 'Характеристики устройства представлены ниже.'}</p><div className="button-row"><button className="primary" onClick={() => toggleCompare(product)}>{data.comparison.includes(product.id) ? 'Убрать из сравнения' : 'К сравнению'}</button><button onClick={() => toggleFavorite(product)}>{data.favorites.includes(product.name) ? '♥ В избранном' : '♡ В избранное'}</button><a href="#product-reviews">Читать отзывы</a><VideoReview product={product} /></div></div></section>
+        <section className="surface section-panel"><h2>Характеристики</h2><dl className="spec-list">{getSpecifications(product.category).map((field) => <div key={field.key}><dt>{field.label}</dt><dd>{formatSpecification(product, field)}</dd></div>)}</dl></section>
         <section id="product-reviews" className="section-panel surface"><h2>Отзывы владельцев · {reviewsFor(product).length}</h2><div className="reviews-layout"><div className="review-feed">{reviewsFor(product).slice().reverse().map(reviewCard)}{!reviewsFor(product).length && <p className="muted">Поделитесь первым опытом использования этой модели.</p>}</div><form className="review-form" onSubmit={(e) => submitReview(e, product)}><h3>Ваш отзыв</h3><label>Имя<input name="author" required maxLength="40" /></label><label>Оценка<select name="rating" required defaultValue=""><option value="" disabled>Выберите оценку</option>{[5,4,3,2,1].map((v) => <option key={v} value={v}>{v} из 5</option>)}</select></label><label>Опыт использования<textarea name="message" rows="5" required maxLength="1000" /></label><button className="primary">Опубликовать отзыв</button></form></div></section>
       </>)}
       {view === 'compare' && <section className="surface section-panel">{compared.length === 0 ? <div className="empty-state">Выберите в каталоге до трёх устройств одной категории. <a href="/">Открыть каталог →</a></div> : <>
-        <div className="compare-items">{compared.map((p) => <div key={p.id}><a href={productUrl(p)}>{p.name}</a><button onClick={() => toggleCompare(p)} aria-label={'Убрать ' + p.name}>Убрать</button></div>)}</div>
-        {compared.length < 2 ? <p>Добавьте ещё одну модель этой категории. <a href="/">Выбрать устройство</a></p> : <div className="table-scroll"><table><caption>Характеристики выбранных моделей</caption><thead><tr><th scope="col">Характеристика</th>{compared.map((p) => <th scope="col" key={p.id}>{p.name}</th>)}</tr></thead><tbody>{[...specs, ['price','Цена',' ₸']].map(([key,label,unit]) => <tr key={key}><th scope="row">{label}</th>{compared.map((p) => <td key={p.id}>{p[key] == null || p[key] === '' ? 'Нет данных' : p[key] + unit}</td>)}</tr>)}</tbody></table></div>}
+        <div className="compare-summary"><p className="muted">Выбрано моделей: {compared.length} из 3</p><div className="button-row"><button onClick={clearComparison}>Очистить список</button><a href="/">Добавить устройство →</a></div></div>
+        {compared.length === 1 && <div className="compare-single"><Photo product={compared[0]} /><div><a href={productUrl(compared[0])}>{compared[0].name}</a><button onClick={() => toggleCompare(compared[0])}>Убрать из сравнения</button></div></div>}
+        {compared.length < 2 ? <p>Добавьте ещё одну модель этой категории. <a href="/">Выбрать устройство</a></p> : <>
+          <div className="comparison-controls">
+            <label><input type="checkbox" checked={onlyDifferences} onChange={(e) => setOnlyDifferences(e.target.checked)} />Только отличия</label>
+            <span className="comparison-legend"><span aria-hidden="true">✓</span> Зелёным — преимущество по характеристике</span>
+          </div>
+          <p className="comparison-count muted" role="status">Показано характеристик: {shownRows.length} из {rows.length}</p>
+          <div className="table-scroll comparison-scroll" tabIndex={0} aria-label="Таблица сравнения устройств"><table className="comparison-table">
+            <caption className="visually-hidden">Сравнение характеристик устройств. Преимущества отмечены зелёным цветом и галочкой.</caption>
+            <thead><tr><th scope="col"><span className="eyebrow">СРАВНЕНИЕ</span><strong>Характеристики</strong></th>{compared.map((p) => <th scope="col" key={p.id}>
+              <div className="comparison-device"><a className="comparison-photo" href={productUrl(p)}><Photo product={p} /></a><PhotoCredit product={p} /><span className="eyebrow">{p.brand}</span><a className="comparison-device-name" href={productUrl(p)}>{p.name}</a><button className="remove-comparison" onClick={() => toggleCompare(p)} aria-label={'Убрать ' + p.name + ' из сравнения'}>Убрать</button></div>
+            </th>)}</tr></thead>
+            <tbody>{shownRows.map((field) => <tr key={field.key}>
+              <th scope="row">{field.label}</th>
+              {compared.map((p) => <td key={p.id} className={field.winners.includes(p.id) ? 'winning-cell' : ''}>
+                <span className="comparison-value">{formatSpecification(p, field)}{field.winners.includes(p.id) && <span className="advantage-check" role="img" aria-label={field.advantage + ' среди выбранных моделей'} title={field.advantage + ' среди выбранных моделей'}>✓</span>}</span>
+              </td>)}
+            </tr>)}</tbody>
+          </table></div>
+          {!shownRows.length && <p className="empty-state">У выбранных устройств совпадают все заполненные характеристики.</p>}
+        </>}
       </>}</section>}
       {view === 'reviews' && <><div className="surface reviews-toolbar"><label>Устройство<select value={reviewFilter} onChange={(e) => setReviewFilter(e.target.value)}><option value="">Все модели</option>{data.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><p className="muted">Чтобы оставить отзыв, откройте страницу устройства.</p></div><div className="review-feed">{data.reviews.filter((r) => !reviewFilter || r.device === reviewFilter || r.device === identity(data.products.find((p) => p.id === reviewFilter))).slice().reverse().map(reviewCard)}{!data.reviews.length && <div className="empty-state">Пока нет отзывов. <a href="/">Выбрать устройство</a></div>}</div></>}
       {view === 'admin' && auth && !auth.authenticated && <section className="surface section-panel">
@@ -446,9 +563,18 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
         <div className="admin-tools surface"><div><strong>Резервная копия</strong><p className="muted">Скачайте товары, отзывы и избранное перед переносом в другой браузер.</p></div><div className="button-row"><button onClick={exportData}>Скачать JSON</button><label className="file-button">Импорт копии<input type="file" accept=".json,application/json" onChange={importData} /></label></div></div>
         <section className="surface section-panel" id="editor"><h2>{editing ? 'Редактировать товар' : 'Добавить устройство'}</h2><form onSubmit={saveProduct}><div className="editor-grid">
           <label>Категория<select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>{categories.map((v) => <option key={v}>{v}</option>)}</select></label>
-          {[['name','Название','text'],['brand','Бренд','text'],['price','Цена, ₸','number'],['screen','Диагональ, дюймы','number'],['storage','Память, ГБ','number'],['ram','ОЗУ, ГБ','number'],['processor','Процессор','text'],['battery','Аккумулятор','text'],['os','Операционная система','text'],['refreshRate','Частота экрана, Гц','number']].map(([key,label,type]) => <label key={key}>{label}<input type={type} value={draft[key] ?? ''} min={key === 'price' ? '0' : key === 'screen' ? '0.1' : '1'} step={key === 'screen' ? '0.1' : '1'} required={['name','brand','price','screen','storage'].includes(key)} maxLength={100} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} /></label>)}
+          {[{ key: 'name', label: 'Название', type: 'text', required: true }, { key: 'brand', label: 'Бренд', type: 'text', required: true }, { key: 'price', label: 'Цена, ₸', type: 'number', min: 0, step: 1, required: true }, ...getSpecifications(draft.category)].map((field) => <label key={field.key}>{field.label}{field.unit ? ' (' + field.unit.trim() + ')' : ''}<input type={field.type} value={draft[field.key] ?? ''} min={field.min} step={field.step} required={field.required || false} maxLength={100} onChange={(e) => setDraft({ ...draft, [field.key]: e.target.value })} /></label>)}
         </div><label>Описание и дополнительные характеристики<textarea rows="3" maxLength="2000" value={draft.details} onChange={(e) => setDraft({ ...draft, details: e.target.value })} /></label>
-        <div className="photo-editor"><div><label>Ссылка на фотографию<input type="url" value={draft.image?.startsWith('data:') ? '' : draft.image || ''} onChange={(e) => setDraft({ ...draft, image: e.target.value })} placeholder="https://..." /></label><label>Или загрузите JPG, PNG, WebP до 700 КБ<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} /></label>{draft.image && <button type="button" onClick={() => setDraft({ ...draft, image: '' })}>Убрать фото</button>}</div><div className="photo-preview"><Photo product={draft} /></div></div>
+        <label className="video-editor">Ссылка на видеообзор YouTube<input type="url" value={draft.videoUrl || ''} onChange={(e) => setDraft({ ...draft, videoUrl: e.target.value })} placeholder="https://www.youtube.com/watch?v=..." /></label>
+        <section className="photo-search-panel" aria-label="Поиск фото из открытых источников">
+          <h3>Фотографии из Wikimedia Commons</h3><div className="category-create"><label>Модель для поиска<input value={photoQuery} maxLength={160} onChange={(e) => setPhotoQuery(e.target.value)} placeholder="Например, Samsung Galaxy S24" /></label><button type="button" disabled={searchingPhotos} onClick={searchPhotos}>{searchingPhotos ? 'Ищем фото…' : 'Найти фото'}</button></div>
+          <p className="muted" role="status">{photoStatus}</p>
+          <div className="photo-results">{photos.map((photo) => <article key={photo.imageSource} className="photo-result">
+            <img src={photo.image} alt={photo.title} loading="lazy" /><p>{photo.title}</p><PhotoCredit product={photo} />
+            <button type="button" onClick={() => { setProductImage(photo.image, { imageAuthor: photo.imageAuthor, imageSource: photo.imageSource, imageLicense: photo.imageLicense, imageLicenseUrl: photo.imageLicenseUrl }); setPhotoStatus('Фотография выбрана. Нажмите «Сохранить изменения» или «Добавить товар».'); }}>Использовать фото</button>
+          </article>)}</div>
+        </section>
+        <div className="photo-editor"><div><label>Ссылка на фотографию<input type="url" value={draft.image?.startsWith('data:') ? '' : draft.image || ''} onChange={(e) => setProductImage(e.target.value)} placeholder="https://..." /></label><label>Или загрузите JPG, PNG, WebP до 700 КБ<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} /></label>{draft.image && <button type="button" onClick={() => setProductImage('')}>Убрать фото</button>}</div><div className="photo-preview"><Photo product={draft} /><PhotoCredit product={draft} /></div></div>
         <div className="button-row"><button disabled={busy} className="primary">{editing ? 'Сохранить изменения' : 'Добавить товар'}</button>{editing && <button type="button" onClick={() => { setEditing(null); setDraft(emptyProduct); }}>Отменить</button>}</div></form></section>
         <section className="surface section-panel"><h2>Товары · {data.products.length}</h2><label className="admin-search">Поиск товара<input value={query} onChange={(e) => setQuery(e.target.value)} /></label><div className="admin-list">{data.products.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())).map((p) => <div className="admin-item" key={p.id}><div><a href={productUrl(p)}><strong>{p.name}</strong></a><p className="muted">{p.category} · {money(p.price)}</p></div><div className="button-row"><button onClick={() => startEdit(p)}>Редактировать</button><button className="danger" onClick={() => setPendingDelete(p.id)}>Удалить</button></div>{pendingDelete === p.id && <div className="delete-confirm"><span>Удалить «{p.name}» из каталога?</span><button disabled={busy} className="danger" onClick={() => deleteProduct(p)}>Да, удалить</button><button onClick={() => setPendingDelete(null)}>Отмена</button></div>}</div>)}</div></section>
       </>}
