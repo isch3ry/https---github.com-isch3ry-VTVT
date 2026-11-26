@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import baseProducts from '../../gadgets.json';
+
 
 const keys = {
   products: 'gadgetcompare.catalog.v2',
@@ -29,12 +29,20 @@ function read(key, fallback) {
   if (!Array.isArray(value)) throw new Error('Неверный формат сохранённых данных');
   return value;
 }
-function initialProducts() {
+async function initialProducts() {
+  const response = await fetch('/api/gadgets', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Не удалось загрузить каталог с сервера.');
+  const serverProducts = await response.json();
+  if (!Array.isArray(serverProducts)) throw new Error('Сервер вернул неверный каталог.');
+
+  // Снимок сохраняет локальное редактирование и удаление до переноса админ-панели.
   const snapshot = localStorage.getItem(keys.products);
   if (snapshot !== null) return read(keys.products, []);
   const products = new Map();
-  for (const p of [...baseProducts, ...read('gadgetcompare.products', [])]) {
-    products.set(identity(p), { ...p, id: p.id || identity(p) });
+  for (const product of [...serverProducts, ...read('gadgetcompare.products', [])]) {
+    products.set(identity(product), {
+      ...product, id: product.id || identity(product),
+    });
   }
   return [...products.values()];
 }
@@ -72,9 +80,13 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
   const [pendingDelete, setPendingDelete] = useState(null);
 
   useEffect(() => {
-    function load() {
+    let active = true;
+    let generation = 0;
+    async function load() {
+      const current = ++generation;
       try {
-        const products = initialProducts();
+        const products = await initialProducts();
+        if (!active || current !== generation) return;
         const reviews = read(keys.reviews, []);
         const favorites = read(keys.favorites, []);
         const comparison = read(keys.comparison, []).map((p) => {
@@ -84,7 +96,7 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
         setData({ products, reviews, favorites, comparison: [...new Set(comparison)] });
         setError('');
       } catch {
-        setError('Не удалось прочитать данные браузера. Сохраните их перед исправлением через инструменты разработчика.');
+        if (active && current === generation) setError('Не удалось загрузить каталог. Проверьте запуск Next.js и сообщения в терминале. Данные браузера сохранены.');
       }
     }
     const savedTheme = localStorage.getItem('gadgetcompare-theme') === 'dark' ? 'dark' : 'light';
@@ -93,7 +105,10 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
     load();
     const onStorage = () => load();
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
 
   function commit(next, changedKeys) {
@@ -358,4 +373,5 @@ export default function GadgetApp({ view = 'catalog', routeId }) {
     </main><footer className="gc-shell gc-footer"><a className="logo" href="/">GadgetCompare</a><p>Каталог, сравнение и опыт владельцев.</p></footer>
   </div>;
 }
+
 
