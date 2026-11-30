@@ -1,0 +1,53 @@
+export const keys = {
+  products: 'gadgetcompare.catalog.v2',
+  reviews: 'gadgetcompare.reviews',
+  favorites: 'gadgetcompare-favorites',
+  comparison: 'gadgetcompare.comparison',
+};
+
+export const identity = (p) => JSON.stringify([p.category, p.brand, p.name]);
+export const money = (value) => value == null ? 'Цена не указана' : value.toLocaleString('ru-RU') + ' ₸';
+export const productUrl = (p) => '/gadgets/' + encodeURIComponent(p.id);
+export const emptyProduct = {
+  name: '', brand: '', category: 'Смартфон', price: '', screen: '', storage: '',
+  ram: '', processor: '', battery: '', details: '', image: '', os: '', refreshRate: '',
+};
+export function read(key, fallback) {
+  const saved = localStorage.getItem(key);
+  if (saved === null) return fallback;
+  const value = JSON.parse(saved);
+  if (!Array.isArray(value)) throw new Error('Неверный формат сохранённых данных');
+  return value;
+}
+export async function initialProducts() {
+  const response = await fetch('/api/gadgets', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Не удалось загрузить каталог с сервера.');
+  const serverProducts = await response.json();
+  if (!Array.isArray(serverProducts)) throw new Error('Сервер вернул неверный каталог.');
+
+  return serverProducts;
+}
+
+export function safeImage(value) {
+  return typeof value === 'string' &&
+    /^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(value);
+}
+export function decodeId(value) {
+  if (!value?.startsWith('%')) return value;
+  try { return decodeURIComponent(value); } catch { return value; }
+}
+
+export async function fetchReviews() {
+  const response = await fetch('/api/reviews', { cache: 'no-store' });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Не удалось загрузить отзывы.');
+  return result;
+}
+export async function publishReviews(reviews) {
+  const response = await fetch('/api/reviews', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reviews }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Не удалось сохранить отзывы.');
+  return result;
+}

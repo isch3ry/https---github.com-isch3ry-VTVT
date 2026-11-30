@@ -1,2 +1,2 @@
-import GadgetApp from '../components/gadget-app';
-export default function Page() { return <GadgetApp view='admin' />; }
+import Screen from '../screens/admin-screen';
+export default function Page() { return <Screen section='overview' />; }

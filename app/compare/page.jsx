@@ -1,2 +1,2 @@
-import GadgetApp from '../components/gadget-app';
-export default function Page() { return <GadgetApp view='compare' />; }
+import Screen from '../screens/comparison-screen';
+export default function Page() { return <Screen  />; }

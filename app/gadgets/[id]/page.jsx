@@ -1,7 +1,7 @@
 'use client';
 import { useParams } from 'next/navigation';
-import GadgetApp from '../../components/gadget-app';
+import ProductScreen from '../../screens/product-screen';
 export default function Page() {
   const { id } = useParams();
-  return <GadgetApp view="product" routeId={id} />;
+  return <ProductScreen routeId={id} />;
 }

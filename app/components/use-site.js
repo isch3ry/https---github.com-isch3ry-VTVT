@@ -1,0 +1,141 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { keys, identity, read, initialProducts, fetchReviews, publishReviews } from './site-utils.mjs';
+export function useSite() {
+  const [data, setData] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [auth, setAuth] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [theme, setTheme] = useState('light');
+  async function requestAdmin(payload) {
+    const response = await fetch('/api/admin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      if (response.status === 401) setAuth((current) => ({ ...current, authenticated: false }));
+      throw new Error(result.error || 'Не удалось выполнить действие.');
+    }
+    return result;
+  }
+  async function refreshAdmin() {
+    const response = await fetch('/api/admin', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Не удалось загрузить категории.');
+    const state = await response.json();
+    setCategories(state.categories);
+    setAuth(state);
+    return state;
+  }
+  useEffect(() => {
+    let active = true;
+    let generation = 0;
+    async function load() {
+      const current = ++generation;
+      try {
+        const products = await initialProducts();
+        await refreshAdmin();
+        if (!active || current !== generation) return;
+        let reviews = await fetchReviews();
+        try {
+          const legacy = read(keys.reviews, []);
+          if (legacy.length) reviews = await publishReviews(legacy);
+        } catch {
+          if (active) setNotice('Не удалось перенести старые отзывы. Их копия сохранена в браузере.');
+        }
+        if (!active || current !== generation) return;
+        let favorites = [];
+        try { favorites = read(keys.favorites, []); } catch {}
+        let storedComparison = [];
+        try { storedComparison = read(keys.comparison, []); } catch {}
+        const comparison = storedComparison.map((p) => {
+          const match = products.find((item) => item.id === p.id || identity(item) === identity(p));
+          return match?.id;
+        }).filter(Boolean);
+        setData({ products, reviews, favorites, comparison: [...new Set(comparison)] });
+        setError('');
+      } catch {
+        if (active && current === generation) setError('Не удалось загрузить каталог. Проверьте запуск Next.js и сообщения в терминале. Данные браузера сохранены.');
+      }
+    }
+    let savedTheme = 'light';
+    try { savedTheme = localStorage.getItem('gadgetcompare-theme') === 'dark' ? 'dark' : 'light'; } catch {}
+    setTheme(savedTheme);
+    document.documentElement.dataset.theme = savedTheme;
+    load();
+    const onStorage = () => load();
+    window.addEventListener('storage', onStorage);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  function commit(next, changedKeys) {
+    // Если одна из записей не удалась, восстанавливаем предыдущие значения.
+    const previous = [];
+    try {
+      for (const key of changedKeys.filter((key) => key !== 'products' && key !== 'reviews')) {
+        previous.push([keys[key], localStorage.getItem(keys[key])]);
+        const value = key === 'comparison'
+          ? next.products.filter((p) => next.comparison.includes(p.id))
+          : next[key];
+        localStorage.setItem(keys[key], JSON.stringify(value));
+      }
+      setData(next);
+      setNotice('');
+      return true;
+    } catch {
+      for (const [key, value] of previous) {
+        try {
+          if (value === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, value);
+        } catch {}
+      }
+      setData(next);
+      setNotice('Основное действие выполнено. Не удалось сохранить часть локальных данных браузера.');
+      return false;
+    }
+  }
+  function toggleTheme() {
+    const next = theme === 'light' ? 'dark' : 'light';
+    try {
+      localStorage.setItem('gadgetcompare-theme', next);
+      document.documentElement.dataset.theme = next;
+      setTheme(next);
+    } catch { setNotice('Не удалось сохранить тему.'); }
+  }
+  function toggleFavorite(product) {
+    const favorites = data.favorites.includes(product.name)
+      ? data.favorites.filter((name) => name !== product.name)
+      : [...data.favorites, product.name];
+    commit({ ...data, favorites }, ['favorites']);
+  }
+  function toggleCompare(product) {
+    const selected = data.products.filter((p) => data.comparison.includes(p.id));
+    const exists = data.comparison.includes(product.id);
+    if (!exists && selected.length && selected[0].category !== product.category) {
+      setNotice('Для сравнения выберите устройства одной категории.');
+      return;
+    }
+    if (!exists && selected.length >= 3) {
+      setNotice('В сравнении уже три устройства. Уберите одно на странице сравнения.');
+      return;
+    }
+    const comparison = exists
+      ? data.comparison.filter((id) => id !== product.id)
+      : [...data.comparison, product.id];
+    commit({ ...data, comparison }, ['comparison']);
+  }
+  function reviewsFor(product) {
+    return data.reviews.filter((r) => r.device === product.id || r.device === identity(product));
+  }
+  function rating(product) {
+    const reviews = reviewsFor(product);
+    return reviews.length
+      ? (reviews.reduce((sum, r) => sum + Number(r.rating), 0) / reviews.length).toFixed(1)
+      : null;
+  }
+  return { data, setData, categories, setCategories, auth, setAuth, notice, setNotice, error, theme, requestAdmin, refreshAdmin, commit, toggleTheme, toggleFavorite, toggleCompare, reviewsFor, rating };
+}

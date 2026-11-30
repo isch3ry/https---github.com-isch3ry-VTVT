@@ -1,10 +1,11 @@
-import { withDatabase, sessionValid, sameOrigin, signIn, signOut, validateProduct } from '../../../lib/admin-db.mjs';
+import { withReviews, listReviews } from '../../../lib/reviews-db.mjs';
+import { sessionValid, sameOrigin, signIn, signOut, validateProduct } from '../../../lib/admin-db.mjs';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const reply = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 export function GET(request) {
   try {
-    return withDatabase((db) => reply({
+    return withReviews((db) => reply({
       authenticated: Boolean(sessionValid(db, request)),
       configured: Boolean(db.prepare('SELECT id FROM administrator WHERE id=1').get()),
       categories: db.prepare('SELECT name FROM categories ORDER BY rowid').all().map((c) => c.name),
@@ -19,7 +20,7 @@ export async function POST(request) {
   try { body = JSON.parse(raw); } catch { return reply({ error: 'Некорректный JSON.' }, 400); }
   if (!body || typeof body !== 'object') return reply({ error: 'Некорректный запрос.' }, 400);
   try {
-    return withDatabase((db) => {
+    return withReviews((db) => {
       if (body.action === 'login') {
         if (typeof body.password !== 'string' || body.password.length > 128) return reply({ error: 'Укажите пароль до 128 символов.' }, 400);
         const result = signIn(db, body.password, body.setup === true, request);
@@ -34,6 +35,12 @@ export async function POST(request) {
         const response = reply({ ok: true });
         response.headers.append('Set-Cookie', 'gc_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
         return response;
+      }
+      if (body.action === 'review') {
+        if (typeof body.id !== 'string' || typeof body.deleted !== 'boolean') return reply({ error: 'Укажите отзыв.' }, 400);
+        const result = db.prepare('UPDATE reviews SET deleted=? WHERE id=?').run(body.deleted ? 1 : 0, body.id);
+        if (!result.changes) return reply({ error: 'Отзыв не найден.' }, 404);
+        return reply({ ok: true, reviews: listReviews(db) });
       }
       if (body.action === 'category') {
         const name = typeof body.name === 'string' ? body.name.trim() : '';

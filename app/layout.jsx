@@ -1,4 +1,5 @@
 import './frontend.css';
+import './theme.css';
 export const metadata = {
   title: 'GadgetCompare — устройства и отзывы',
   description: 'Сравнивайте устройства, изучайте характеристики и опыт владельцев.',

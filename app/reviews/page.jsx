@@ -1,2 +1,2 @@
-import GadgetApp from '../components/gadget-app';
-export default function Page() { return <GadgetApp view='reviews' />; }
+import Screen from '../screens/reviews-screen';
+export default function Page() { return <Screen  />; }
