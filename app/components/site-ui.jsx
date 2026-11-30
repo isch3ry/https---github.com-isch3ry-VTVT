@@ -36,7 +36,7 @@ export function PageFrame({ site, view, title, subtitle, children }) {
   const { data, notice, setNotice, error, theme, toggleTheme, account } = site;
   const comparisonCount = data?.comparison.length || 0;
   const links = [['/', 'Каталог', 'catalog'], ['/compare', 'Сравнение', 'compare'], ['/reviews', 'Отзывы владельцев', 'reviews'], ['/favorites', 'Избранное', 'favorites'], ['/admin', 'Админ-панель', 'admin']];
-  return <div className="gc-app">
+  return <div className={'gc-app view-' + view}>
     <header className="gc-header"><div className="gc-shell header-row">
       <a className="logo" href="/"><span>G</span>GadgetCompare</a>
       <nav aria-label="Основная навигация">{links.map(([href,label,key]) => <a key={key} href={href} aria-current={view === key ? 'page' : undefined}>{label}{key === 'compare' && <span className="nav-count">{comparisonCount}</span>}</a>)}</nav>
@@ -51,3 +51,4 @@ export function PageFrame({ site, view, title, subtitle, children }) {
     <footer className="gc-shell gc-footer"><a className="logo" href="/">GadgetCompare</a><p>Характеристики, сравнение и опыт владельцев.</p><a href="/reviews">Отзывы о технике →</a></footer>
   </div>;
 }
+
