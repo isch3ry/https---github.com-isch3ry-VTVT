@@ -44,11 +44,27 @@ export async function fetchReviews() {
   if (!response.ok) throw new Error(result.error || 'Не удалось загрузить отзывы.');
   return result;
 }
-export async function publishReviews(reviews) {
+export async function publishReviews(reviews, accountReview = false) {
   const response = await fetch('/api/reviews', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reviews }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reviews, accountReview }),
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Не удалось сохранить отзывы.');
+  return result;
+}
+
+export async function fetchAccount() {
+  const response = await fetch('/api/account', { cache: 'no-store' });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Не удалось загрузить аккаунт.');
+  return result;
+}
+export async function changeAccount(payload) {
+  const response = await fetch('/api/account', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Не удалось выполнить действие.');
   return result;
 }

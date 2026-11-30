@@ -7,7 +7,7 @@ import { getSpecifications, formatSpecification } from '../../lib/product-specs.
 export default function CatalogScreen({ favorites = false }) {
   const view = favorites ? 'favorites' : 'catalog';
   const site = useSite();
-  const {data, categories, toggleFavorite, toggleCompare, reviewsFor, rating} = site;
+  const {data, categories, toggleFavorite, toggleCompare, reviewsFor, rating, isFavorite} = site;
   const [category, setCategory] = useState('Смартфон');
   const [query, setQuery] = useState('');
   const [brand, setBrand] = useState('');
@@ -63,7 +63,7 @@ export default function CatalogScreen({ favorites = false }) {
         <strong className="price">{money(product.price)}</strong>
         <div className="card-actions">
           <button className="primary" onClick={() => toggleCompare(product)}>{data.comparison.includes(product.id) ? 'Убрать' : 'Сравнить'}</button>
-          <button className="icon-button" aria-label={'Избранное — ' + product.name} aria-pressed={data.favorites.includes(product.name)} onClick={() => toggleFavorite(product)}>{data.favorites.includes(product.name) ? '♥' : '♡'}</button>
+          <button className="icon-button" aria-label={'Избранное — ' + product.name} aria-pressed={isFavorite(product)} onClick={() => toggleFavorite(product)}>{isFavorite(product) ? '♥' : '♡'}</button>
           <a className="details-link" href={productUrl(product)}>Подробнее →</a>
           <VideoReview product={product} />
         </div>
@@ -77,7 +77,7 @@ export default function CatalogScreen({ favorites = false }) {
   const filterOptions = (field) => [...new Set(categoryProducts.map((p) => p[field.key]).filter((value) => value != null && value !== ''))]
     .sort((a, b) => field.type === 'number' ? a - b : String(a).localeCompare(String(b), 'ru'));
   const visible = data.products.filter((p) =>
-    p.category === category && (view !== 'favorites' || data.favorites.includes(p.name)) &&
+    p.category === category && (view !== 'favorites' || isFavorite(p)) &&
     (!query || (p.name + ' ' + p.brand + ' ' + (p.processor || '')).toLowerCase().includes(query.toLowerCase())) &&
     (!brand || p.brand === brand) && (!budget || p.price <= Number(budget)) &&
     categorySpecs.every((field) => {

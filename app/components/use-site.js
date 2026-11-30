@@ -1,8 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { keys, identity, read, initialProducts, fetchReviews, publishReviews } from './site-utils.mjs';
+import { useEffect, useRef, useState } from 'react';
+import { keys, identity, read, initialProducts, fetchReviews, publishReviews, fetchAccount, changeAccount } from './site-utils.mjs';
 export function useSite() {
   const [data, setData] = useState(null);
+  const [account, setAccount] = useState({ user: null, favoriteIds: [] });
+  const favoriteRequests = useRef(new Set());
   const [categories, setCategories] = useState([]);
   const [auth, setAuth] = useState(null);
   const [notice, setNotice] = useState('');
@@ -34,7 +36,9 @@ export function useSite() {
     async function load() {
       const current = ++generation;
       try {
-        const products = await initialProducts();
+        const [products, accountState] = await Promise.all([initialProducts(), fetchAccount()]);
+        if (!active || current !== generation) return;
+        setAccount(accountState);
         await refreshAdmin();
         if (!active || current !== generation) return;
         let reviews = await fetchReviews();
@@ -46,7 +50,8 @@ export function useSite() {
         }
         if (!active || current !== generation) return;
         let favorites = [];
-        try { favorites = read(keys.favorites, []); } catch {}
+        if (accountState.user) favorites = products.filter((p) => accountState.favoriteIds.includes(p.id)).map((p) => p.name);
+        else try { favorites = read(keys.favorites, []); } catch {}
         let storedComparison = [];
         try { storedComparison = read(keys.comparison, []); } catch {}
         const comparison = storedComparison.map((p) => {
@@ -66,9 +71,18 @@ export function useSite() {
     load();
     const onStorage = () => load();
     window.addEventListener('storage', onStorage);
+    const onPageShow = (event) => {
+      if (event.persisted) {
+        setData(null);
+        setAccount({ user: null, favoriteIds: [] });
+        load();
+      }
+    };
+    window.addEventListener('pageshow', onPageShow);
     return () => {
       active = false;
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onPageShow);
     };
   }, []);
 
@@ -76,7 +90,7 @@ export function useSite() {
     // Если одна из записей не удалась, восстанавливаем предыдущие значения.
     const previous = [];
     try {
-      for (const key of changedKeys.filter((key) => key !== 'products' && key !== 'reviews')) {
+      for (const key of changedKeys.filter((key) => key !== 'products' && key !== 'reviews' && !(key === 'favorites' && account.user))) {
         previous.push([keys[key], localStorage.getItem(keys[key])]);
         const value = key === 'comparison'
           ? next.products.filter((p) => next.comparison.includes(p.id))
@@ -106,7 +120,21 @@ export function useSite() {
       setTheme(next);
     } catch { setNotice('Не удалось сохранить тему.'); }
   }
-  function toggleFavorite(product) {
+  function isFavorite(product) {
+    return account.user ? account.favoriteIds.includes(product.id) : Boolean(data?.favorites.includes(product.name));
+  }
+  async function toggleFavorite(product) {
+    if (account.user) {
+      if (favoriteRequests.current.has(product.id)) return;
+      favoriteRequests.current.add(product.id);
+      try {
+        const result = await changeAccount({ action: 'favorite', productId: product.id, favorite: !isFavorite(product) });
+        setAccount(result);
+        setData((current) => ({ ...current, favorites: current.products.filter((p) => result.favoriteIds.includes(p.id)).map((p) => p.name) }));
+      } catch (error) { setNotice(error.message); }
+      finally { favoriteRequests.current.delete(product.id); }
+      return;
+    }
     const favorites = data.favorites.includes(product.name)
       ? data.favorites.filter((name) => name !== product.name)
       : [...data.favorites, product.name];
@@ -137,5 +165,6 @@ export function useSite() {
       ? (reviews.reduce((sum, r) => sum + Number(r.rating), 0) / reviews.length).toFixed(1)
       : null;
   }
-  return { data, setData, categories, setCategories, auth, setAuth, notice, setNotice, error, theme, requestAdmin, refreshAdmin, commit, toggleTheme, toggleFavorite, toggleCompare, reviewsFor, rating };
+  return { account, setAccount, isFavorite, data, setData, categories, setCategories, auth, setAuth, notice, setNotice, error, theme, requestAdmin, refreshAdmin, commit, toggleTheme, toggleFavorite, toggleCompare, reviewsFor, rating };
 }
+

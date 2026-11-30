@@ -33,13 +33,14 @@ export function ReviewCard({ review, site, children }) {
   }
 
 export function PageFrame({ site, view, title, subtitle, children }) {
-  const { data, notice, setNotice, error, theme, toggleTheme } = site;
+  const { data, notice, setNotice, error, theme, toggleTheme, account } = site;
   const comparisonCount = data?.comparison.length || 0;
   const links = [['/', 'Каталог', 'catalog'], ['/compare', 'Сравнение', 'compare'], ['/reviews', 'Отзывы владельцев', 'reviews'], ['/favorites', 'Избранное', 'favorites'], ['/admin', 'Админ-панель', 'admin']];
   return <div className="gc-app">
     <header className="gc-header"><div className="gc-shell header-row">
       <a className="logo" href="/"><span>G</span>GadgetCompare</a>
       <nav aria-label="Основная навигация">{links.map(([href,label,key]) => <a key={key} href={href} aria-current={view === key ? 'page' : undefined}>{label}{key === 'compare' && <span className="nav-count">{comparisonCount}</span>}</a>)}</nav>
+      <a className="account-link" href={account.user ? '/account' : '/login'}>{account.user ? 'Личный кабинет' : 'Войти'}</a>
       <button className="theme-button" onClick={toggleTheme} aria-label="Переключить тему">{theme === 'light' ? '◐ Тёмная' : '◑ Светлая'}</button>
     </div></header>
     <main className="gc-shell gc-main">

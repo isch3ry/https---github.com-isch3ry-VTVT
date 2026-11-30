@@ -153,3 +153,47 @@
   .product-grid { grid-template-columns: 1fr; }
 }
 .admin-category-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;list-style:none;padding:0;margin:0 0 25px}.admin-category-list li{padding:17px;border:1px solid var(--line);border-radius:10px;background:var(--bg);display:grid;gap:6px}.admin-category-list strong{font-size:14px;font-weight:600}.admin-category-list span{font-size:12px;color:var(--muted)}
+.gc-header .account-link{color:#d2f5e6;text-decoration:none;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid #ffffff30;border-radius:8px;padding:8px 12px}
+.gc-header .account-link:hover{background:#ffffff0a}
+.auth-layout{display:grid;grid-template-columns:1fr 1fr;gap:70px;align-items:start;max-width:1050px;margin:25px auto 60px}
+.auth-intro{padding:35px 10px}
+.auth-intro h2{font-size:32px;line-height:1.25;letter-spacing:-1px;max-width:400px}
+.auth-intro p{font-size:16px;line-height:1.8;color:var(--muted);max-width:400px}
+.auth-intro a{color:var(--accent);font-size:13px;font-weight:600;text-decoration:none}
+.auth-card{padding:32px;display:grid;gap:18px;max-width:500px;width:100%;margin:auto}
+.auth-card h2{margin:0 0 6px;font-size:23px}
+.auth-card>button{margin-top:5px;padding-block:12px}
+.auth-switch{margin:0;text-align:center;color:var(--muted);font-size:12px}
+.auth-switch a{color:var(--accent);font-weight:600;margin-left:5px}
+.field-help{font-size:12px;color:var(--muted);margin:-12px 0 0}
+.form-error{color:#b33935;background:#fff0ee;border:1px solid #f1c7c3;border-radius:8px;padding:11px;font-size:13px;margin:0}
+[data-theme=dark] .form-error{background:#442825;color:#ffd4cc;border-color:#74463f}
+.account-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:25px}
+.profile-card{padding:28px;text-align:center;display:flex;align-items:center;flex-direction:column}
+.profile-avatar{width:68px;height:68px;border-radius:20px;background:var(--tint);color:var(--accent);display:grid;place-items:center;font-size:30px;font-weight:700;margin-bottom:18px}
+.profile-card h2{margin-bottom:5px;overflow-wrap:anywhere;max-width:100%}
+.profile-card p{font-size:12px;margin-bottom:10px}
+.profile-card button{margin-top:12px;font-size:12px}
+.profile-email{overflow-wrap:anywhere;max-width:100%}
+.profile-settings{padding:29px}
+.profile-settings form{display:grid;gap:16px;max-width:450px}
+.profile-settings form button{justify-self:start}
+.account-stat-links{display:flex;gap:30px;margin-top:30px;border-top:1px solid var(--line);padding-top:22px}
+.account-stat-links a{display:grid;gap:4px;text-decoration:none;font-size:12px;color:var(--muted)}
+.account-stat-links strong{font-size:25px;color:var(--text);font-weight:600}
+.account-products{display:grid;gap:12px}
+.account-product{display:flex;align-items:center;gap:22px;padding-block:18px;border-bottom:1px solid var(--line)}
+.account-product>a:first-child{width:85px;height:95px;flex:none;text-decoration:none}
+.account-product .photo-empty{min-height:0;height:95px}
+.account-product .photo-empty span{width:28px;height:46px;border-radius:6px;border-width:2px}
+.account-product .photo-empty span:after{width:10px;left:7px;height:2px;top:4px}
+.account-product .photo-empty small{font-size:8px;margin-top:4px}
+.account-product h3{font-size:16px;margin:0}
+.account-product p{font-size:12px;margin:4px 0}
+.account-product button{margin-left:auto;font-size:12px}
+.account-guest{max-width:650px;padding:30px;margin:25px auto}
+.guest-favorites-note{background:var(--tint);padding:15px;border-radius:9px;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
+.guest-favorites-note p{margin:0;font-size:13px}
+.review-author{font-size:13px;color:var(--muted);margin:0}
+@media(max-width:1150px){.gc-header .account-link{margin-left:auto}.gc-header .theme-button{margin-left:0}}
+@media(max-width:720px){.auth-layout{grid-template-columns:1fr;gap:15px;margin-top:0}.auth-intro{padding:0}.auth-intro h2{font-size:24px;max-width:none}.auth-intro p{font-size:14px;max-width:none}.auth-card{padding:23px}.account-layout{grid-template-columns:1fr;gap:18px}.profile-card,.profile-settings{padding:24px}.account-product{gap:12px;flex-wrap:wrap}.account-product button{margin-left:0}.account-product>div{flex:1}.gc-header .account-link{font-size:11px;padding:7px 9px}.gc-header .theme-button{font-size:11px}.header-row{gap:10px}}
