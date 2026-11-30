@@ -125,11 +125,15 @@ export default function AdminScreen({ section = 'overview' }) {
       )),
     };
     setBusy(true);
-    try { await requestAdmin({ action: 'save', product }); }
+    let savedProduct = product;
+    try {
+      const result = await requestAdmin({ action: 'save', product });
+      savedProduct = result.products.find((item) => item.id === product.id);
+    }
     catch (error) { setNotice(error.message); return; }
     finally { setBusy(false); }
     const old = data.products.find((p) => p.id === editing);
-    const products = editing ? data.products.map((p) => p.id === editing ? product : p) : [...data.products, product];
+    const products = editing ? data.products.map((p) => p.id === editing ? savedProduct : p) : [...data.products, savedProduct];
     const reviews = data.reviews.map((r) => old && r.device === identity(old) ? { ...r, device: product.id } : r);
     const favorites = data.favorites.map((name) => old && name === old.name ? product.name : name);
     if (commit({ ...data, products, reviews, favorites }, ['products', 'reviews', 'favorites', 'comparison'])) {
@@ -176,7 +180,8 @@ export default function AdminScreen({ section = 'overview' }) {
         favorites: [...new Set([...data.favorites, ...incoming.favorites])],
         comparison: data.comparison,
       };
-      await requestAdmin({ action: 'import', products: next.products });
+      const imported = await requestAdmin({ action: 'import', products: next.products });
+      next.products = imported.products;
       next.reviews = await publishReviews(incoming.reviews);
       await refreshAdmin();
       if (commit(next, ['products', 'reviews', 'favorites'])) setNotice('Данные из копии добавлены. Существующие записи с тем же идентификатором обновлены.');

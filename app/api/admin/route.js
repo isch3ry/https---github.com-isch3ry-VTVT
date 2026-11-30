@@ -1,3 +1,4 @@
+import { getCatalog } from '../../../lib/catalog-db.mjs';
 import { withReviews, listReviews } from '../../../lib/reviews-db.mjs';
 import { sessionValid, sameOrigin, signIn, signOut, validateProduct } from '../../../lib/admin-db.mjs';
 export const runtime = 'nodejs';
@@ -79,7 +80,7 @@ export async function POST(request) {
           }
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); return reply({ error: error.message }, 409); }
-        return reply({ ok: true });
+        return reply({ ok: true, products: getCatalog() });
       }
       return reply({ error: 'Неизвестное действие.' }, 400);
     });

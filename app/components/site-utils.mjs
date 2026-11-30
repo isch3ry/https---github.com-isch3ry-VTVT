@@ -1,3 +1,4 @@
+import { productPath } from '../../lib/product-paths.mjs';
 export const keys = {
   products: 'gadgetcompare.catalog.v2',
   reviews: 'gadgetcompare.reviews',
@@ -7,7 +8,7 @@ export const keys = {
 
 export const identity = (p) => JSON.stringify([p.category, p.brand, p.name]);
 export const money = (value) => value == null ? 'Цена не указана' : value.toLocaleString('ru-RU') + ' ₸';
-export const productUrl = (p) => '/gadgets/' + encodeURIComponent(p.id);
+export const productUrl = productPath;
 export const emptyProduct = {
   name: '', brand: '', category: 'Смартфон', price: '', screen: '', storage: '',
   ram: '', processor: '', battery: '', details: '', image: '', os: '', refreshRate: '',
