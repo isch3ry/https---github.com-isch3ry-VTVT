@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withDatabase } from '../lib/database.mjs';
 import { readProducts, readReviews, resolveProductId, saveProductRow, transaction, ensureCategory } from '../lib/db-data.mjs';
 import { insertReviews } from '../lib/reviews-db.mjs';
-import { comparisonRows } from '../lib/product-specs.mjs';
-import { sameOrigin } from '../lib/admin-db.mjs';
+import { comparisonRows, getSpecifications, specificationProfile } from '../lib/product-specs.mjs';
+import { sameOrigin, validateProduct } from '../lib/admin-db.mjs';
+import { isCatalogImagePath } from '../lib/product-media.mjs';
+import { categoryPath } from '../lib/product-paths.mjs';
+import { installDemoCatalog } from '../lib/demo-catalog.mjs';
 const project = dirname(dirname(fileURLToPath(import.meta.url)));
 const oldId = JSON.stringify(['Смартфон', 'Test', 'Тестовая модель']);
 const original = {
@@ -220,4 +223,83 @@ test('same-origin check accepts the actual local host and rejects foreign or mis
   assert.equal(sameOrigin(request('http://127.0.0.1:5174')), false);
   assert.equal(sameOrigin(request('null')), false);
   assert.equal(sameOrigin(request(null)), false);
+});
+
+test('vacuum profile has category-specific fields; validated values round-trip through relational storage', () => isolated(() => {
+  assert.equal(specificationProfile('Роботы-пылесосы'), 'vacuum');
+  assert.equal(categoryPath('Роботы-пылесосы'), 'robot-vacuums');
+  const fields = getSpecifications('Роботы-пылесосы');
+  assert(fields.some(f => f.key === 'suction' && f.unit === ' Па'));
+  assert(!fields.some(f => f.key === 'processor' || f.key === 'camera'));
+  withDatabase(db => {
+    const robot = validateProduct({ id:'vacuum-test', name:'Test Robot', brand:'Test', category:'Роботы-пылесосы', price:100000,
+      suction:6000, runtimeMinutes:140, battery:'5200 мА·ч', cleaningType:'Сухая и влажная', navigation:'Лазерная LDS',
+      dockType:'Самоочистка', weight:3670, image:'/images/catalog/xiaomi-x20-plus.jpg' });
+    const id = transaction(db, () => saveProductRow(db, robot));
+    const saved = readProducts(db).find(p => p.id === id);
+    for(const key of ['suction','runtimeMinutes','cleaningType','navigation','dockType','image']) assert.equal(saved[key], robot[key]);
+    assert.equal(db.prepare('SELECT best_direction FROM specifications WHERE id=?').get('suction').best_direction, 'max');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.throws(() => validateProduct({...robot, suction:-1}), /Сила всасывания/);
+    assert.throws(() => validateProduct({...robot, navigation:{invalid:true}}), /Навигация/);
+    const rows = comparisonRows([{...robot,id:'a'}, {...robot,id:'b',suction:4000,runtimeMinutes:120,price:90000}], {[robot.category]:'vacuum'});
+    assert.deepEqual(rows.find(r => r.key === 'suction').winners, ['a']);
+    assert.deepEqual(rows.find(r => r.key === 'price').winners, ['b']);
+  });
+}));
+
+test('specification migration updates an existing normalized database without changing product data', () => isolated(() => {
+  const before = withDatabase(db => {
+    const product = readProducts(db)[0];
+    db.prepare('DELETE FROM migrations WHERE name=?').run('vacuum-specifications-v1');
+    for(const id of ['suction','runtimeMinutes','cleaningType','navigation','dockType']) db.prepare('DELETE FROM specifications WHERE id=?').run(id);
+    return product;
+  });
+  withDatabase(db => {
+    assert.deepEqual(readProducts(db)[0], before);
+    assert(db.prepare('SELECT id FROM specifications WHERE id=?').get('suction'));
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM migrations WHERE name=?').get('vacuum-specifications-v1').n,1);
+  });
+}));
+
+test('demo content preserves identities, prices, relations and later user changes on repeated install', () => isolated(() => {
+  withDatabase(db => {
+    const before = readProducts(db)[0];
+    insertReviews(db,[{id:'kept-review',device:before.id,author:'Тестер',rating:5,message:'Существующий отзыв.'}]);
+    const bundle={version:1,categories:[{name:'Роботы-пылесосы',profile:'vacuum'}],
+      updates:[{...original,price:1,camera:48}],
+      additions:[{id:'sample-vacuum',name:'Demo Robot',brand:'Test',category:'Роботы-пылесосы',price:90000,suction:4000,cleaningType:'Сухая и влажная'}]};
+    assert.deepEqual(installDemoCatalog(db,bundle),{alreadyApplied:false,updated:1,added:1});
+    const saved = readProducts(db).find(p => p.id === before.id);
+    assert.equal(saved.price,before.price);
+    assert.equal(saved.camera,48);
+    assert.equal(readReviews(db)[0].device,before.id);
+    db.prepare('UPDATE products SET price=? WHERE id=?').run(130000,before.id);
+    assert.equal(installDemoCatalog(db,bundle).alreadyApplied,true);
+    assert.equal(readProducts(db).length,2);
+    assert.equal(readProducts(db).find(p => p.id === before.id).price,130000);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  });
+}));
+
+test('local catalog images survive validation; traversal and unsafe image URLs are rejected', () => {
+  const image='/images/catalog/pixel-9.png';
+  assert.equal(isCatalogImagePath(image),true);
+  assert.equal(validateProduct({...original,image}).image,image);
+  for(const invalid of ['/images/catalog/../account.png','//foreign.example/test.png','/images/catalog/file.svg','javascript:alert(1)']) {
+    assert.equal(isCatalogImagePath(invalid),false);
+    assert.throws(() => validateProduct({...original,image:invalid}), /фотография/);
+  }
+});
+
+test('all seven demonstration devices have local photos and complete category specifications', () => {
+  const catalog=JSON.parse(readFileSync(join(project,'catalog-demo.json'),'utf8'));
+  const profiles=Object.fromEntries(catalog.categories.map(c => [c.name,c.profile]));
+  const products=[...catalog.updates,...catalog.additions];
+  assert.equal(products.length,7);
+  for(const product of products) {
+    assert(isCatalogImagePath(product.image),product.name);
+    assert(existsSync(join(project,'public',product.image)),product.name);
+    for(const field of getSpecifications(product.category,profiles)) assert(product[field.key] != null && product[field.key] !== '',product.name+': '+field.key);
+  }
 });

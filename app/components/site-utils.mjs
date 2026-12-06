@@ -1,4 +1,5 @@
 import { productPath } from '../../lib/product-paths.mjs';
+import { isCatalogImagePath } from '../../lib/product-media.mjs';
 export const keys = {
   products: 'gadgetcompare.catalog.v2',
   reviews: 'gadgetcompare.reviews',
@@ -30,8 +31,8 @@ export async function initialProducts() {
 }
 
 export function safeImage(value) {
-  return typeof value === 'string' &&
-    /^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(value);
+  return isCatalogImagePath(value) || (typeof value === 'string' &&
+    /^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(value));
 }
 export function decodeId(value) {
   if (!value?.startsWith('%')) return value;
