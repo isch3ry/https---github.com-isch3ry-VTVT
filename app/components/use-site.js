@@ -6,6 +6,7 @@ export function useSite() {
   const [account, setAccount] = useState({ user: null, favoriteIds: [] });
   const favoriteRequests = useRef(new Set());
   const [categories, setCategories] = useState([]);
+  const [categoryProfiles, setCategoryProfiles] = useState({});
   const [auth, setAuth] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -27,6 +28,7 @@ export function useSite() {
     if (!response.ok) throw new Error('Не удалось загрузить категории.');
     const state = await response.json();
     setCategories(state.categories);
+    setCategoryProfiles(state.categoryProfiles || {});
     setAuth(state);
     return state;
   }
@@ -55,7 +57,7 @@ export function useSite() {
         let storedComparison = [];
         try { storedComparison = read(keys.comparison, []); } catch {}
         const comparison = storedComparison.map((p) => {
-          const match = products.find((item) => item.id === p.id || identity(item) === identity(p));
+          const match = products.find((item) => item.id === p.id || item.legacyIds?.includes(p.id) || identity(item) === identity(p));
           return match?.id;
         }).filter(Boolean);
         setData({ products, reviews, favorites, comparison: [...new Set(comparison)] });
@@ -165,6 +167,6 @@ export function useSite() {
       ? (reviews.reduce((sum, r) => sum + Number(r.rating), 0) / reviews.length).toFixed(1)
       : null;
   }
-  return { account, setAccount, isFavorite, data, setData, categories, setCategories, auth, setAuth, notice, setNotice, error, theme, requestAdmin, refreshAdmin, commit, toggleTheme, toggleFavorite, toggleCompare, reviewsFor, rating };
+  return { account, setAccount, isFavorite, data, setData, categories, setCategories, categoryProfiles, auth, setAuth, notice, setNotice, error, theme, requestAdmin, refreshAdmin, commit, toggleTheme, toggleFavorite, toggleCompare, reviewsFor, rating };
 }
 

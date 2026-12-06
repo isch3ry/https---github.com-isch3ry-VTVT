@@ -1,3 +1,4 @@
+import { resolveProductId } from '../../../lib/db-data.mjs';
 import { withUsers, currentUser, accountState, authenticateUser, authCookie, logOutUser } from '../../../lib/user-accounts.mjs';
 import { sameOrigin } from '../../../lib/admin-db.mjs';
 export const runtime = 'nodejs';
@@ -39,9 +40,10 @@ export async function POST(request) {
       }
       if (body.action === 'favorite') {
         if (typeof body.productId !== 'string' || typeof body.favorite !== 'boolean') return reply({ error: 'Некорректное устройство.' }, 400);
-        if (!db.prepare('SELECT id FROM products WHERE id=?').get(body.productId)) return reply({ error: 'Товар не найден.' }, 404);
-        if (body.favorite) db.prepare('INSERT OR IGNORE INTO user_favorites VALUES (?,?)').run(user.id, body.productId);
-        else db.prepare('DELETE FROM user_favorites WHERE user_id=? AND product_id=?').run(user.id, body.productId);
+        const productId = resolveProductId(db, body.productId);
+        if (!productId || !db.prepare('SELECT id FROM products WHERE id=? AND deleted_at IS NULL').get(productId)) return reply({ error: 'Товар не найден.' }, 404);
+        if (body.favorite) db.prepare('INSERT OR IGNORE INTO user_favorites VALUES (?,?)').run(user.id, productId);
+        else db.prepare('DELETE FROM user_favorites WHERE user_id=? AND product_id=?').run(user.id, productId);
         return reply(accountState(db, request));
       }
       if (body.action === 'import-favorites') {
@@ -51,8 +53,9 @@ export async function POST(request) {
         }
         db.exec('BEGIN IMMEDIATE');
         try {
-          for (const id of new Set(body.productIds)) {
-            if (db.prepare('SELECT id FROM products WHERE id=?').get(id)) {
+          for (const value of new Set(body.productIds)) {
+            const id = resolveProductId(db, value);
+            if (id && db.prepare('SELECT id FROM products WHERE id=? AND deleted_at IS NULL').get(id)) {
               db.prepare('INSERT OR IGNORE INTO user_favorites VALUES (?,?)').run(user.id, id);
             }
           }

@@ -3,10 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "next dev --port 5173",
+    "build": "next build --webpack",
     "dev:next": "next dev --port 5173",
-    "build:next": "next build"
+    "build:next": "next build --webpack",
+    "start": "next start --port 5173",
+    "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "vite": "^7.0.0"

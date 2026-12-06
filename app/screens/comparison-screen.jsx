@@ -1,4 +1,5 @@
 'use client';
+import { ConfirmDialog } from '../components/actions';
 import { useState } from 'react';
 import { useSite } from '../components/use-site';
 import { PageFrame, Photo, PhotoCredit } from '../components/site-ui';
@@ -8,6 +9,7 @@ export default function ComparisonScreen() {
   const site = useSite();
   const { data, commit, setNotice, toggleCompare } = site;
   const [onlyDifferences, setOnlyDifferences] = useState(false);
+  const [clearing, setClearing] = useState(false);
   function clearComparison() {
     if (commit({ ...data, comparison: [] }, ['comparison'])) {
       setOnlyDifferences(false);
@@ -15,10 +17,10 @@ export default function ComparisonScreen() {
     }
   }
   const compared = data?.products.filter((p) => data.comparison.includes(p.id)) || [];
-  const rows = comparisonRows(compared);
+  const rows = comparisonRows(compared, site.categoryProfiles);
   const shownRows = onlyDifferences ? rows.filter((row) => row.different) : rows;
   return <PageFrame site={site} view='compare' title='Сравнение устройств' subtitle='Все важные параметры в одной таблице.'><section className="surface section-panel">{compared.length === 0 ? <div className="empty-state">Выберите в каталоге до трёх устройств одной категории. <a href="/">Открыть каталог →</a></div> : <>
-        <div className="compare-summary"><p className="muted">Выбрано моделей: {compared.length} из 3</p><div className="button-row"><button onClick={clearComparison}>Очистить список</button><a href="/">Добавить устройство →</a></div></div>
+        <div className="compare-summary"><p className="muted">Выбрано моделей: {compared.length} из 3</p><div className="button-row"><button onClick={() => setClearing(true)}>Очистить список</button><a href="/">Добавить устройство →</a></div></div>
         {compared.length === 1 && <div className="compare-single"><Photo product={compared[0]} /><div><a href={productUrl(compared[0])}>{compared[0].name}</a><button onClick={() => toggleCompare(compared[0])}>Убрать из сравнения</button></div></div>}
         {compared.length < 2 ? <p>Добавьте ещё одну модель этой категории. <a href="/">Выбрать устройство</a></p> : <>
           <div className="comparison-controls">
@@ -40,5 +42,5 @@ export default function ComparisonScreen() {
           </table></div>
           {!shownRows.length && <p className="empty-state">У выбранных устройств совпадают все заполненные характеристики.</p>}
         </>}
-      </>}</section></PageFrame>;
+      </>}</section>{clearing && <ConfirmDialog title="Очистить сравнение?" message="Все выбранные модели будут убраны из списка." confirmLabel="Очистить список" onClose={() => setClearing(false)} onConfirm={() => { clearComparison(); setClearing(false); }} />}</PageFrame>;
 }
